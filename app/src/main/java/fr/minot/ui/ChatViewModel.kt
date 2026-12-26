@@ -128,7 +128,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         mutable.update { it.copy(loading=false) }
                         if (!stopped) {
                             var lastFrame = 0L
-                            conversation.sendMessageAsync(input).collect { chunk ->
+                            conversation.sendMessageStream(input).collect { chunk ->
                                 if (!stopped) {
                                     answer.append(chunk.toString())
                                     val now=SystemClock.elapsedRealtime()

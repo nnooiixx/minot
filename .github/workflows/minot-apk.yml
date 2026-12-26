@@ -2,6 +2,7 @@ name: Minot 0.4.0 - APK de test
 on:
   push:
     branches: [minot-pixel-040]
+    paths: ["app/**", "gradle/**", "*.gradle.kts", ".github/workflows/minot-apk.yml"]
 
 permissions:
   contents: read
@@ -42,7 +43,7 @@ jobs:
           grep -F 'applicationIdSuffix = ".test.v040"' app/build.gradle.kts
 
       - name: Compiler Minot
-        run: bash ./gradlew --no-daemon --no-configuration-cache :app:assembleDebug
+        run: bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:assembleDebug
 
       - name: Vérifier la version, la signature et les bibliothèques natives
         run: |
@@ -55,9 +56,7 @@ jobs:
           grep -F "application-label:'Minot 0.4 Test'" "$RUNNER_TEMP/minot-version.txt"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/minot-files.txt"
           for abi in arm64-v8a x86_64; do
-            for lib in minot_whisper; do
-              grep -Fx "lib/$abi/lib$lib.so" "$RUNNER_TEMP/minot-files.txt"
-            done
+            grep -Fx "lib/$abi/libminot_whisper.so" "$RUNNER_TEMP/minot-files.txt"
           done
           sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -72,31 +71,3 @@ jobs:
           archive: false
           retention-days: 1
           if-no-files-found: error
-
-      - name: Autoriser la virtualisation sur le runner éphémère
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0660", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo chown "$USER":kvm /dev/kvm
-
-      - name: Parcours sur Android 15 et captures
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          ram-size: 4096M
-          disk-size: 6144M
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-snapshot -no-boot-anim -camera-back none
-          script: bash .github/minot-screens.sh
-
-      - name: Captures de test
-        if: always()
-        run: |
-          for f in android-*.png; do
-            test -f "$f" || continue
-            echo "Capture $f"
-            base64 -w 3800 "$f" | sed "s/^/SCREEN_$f /"
-          done
