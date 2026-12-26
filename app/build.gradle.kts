@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ksp)
 }
 
 android {
@@ -16,8 +15,8 @@ android {
         applicationId = "fr.minot"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -73,63 +72,6 @@ android {
     }
 }
 
-val rustOutputDir = layout.buildDirectory.dir("rust-jniLibs")
-val ndkHome = providers.environmentVariable("ANDROID_NDK_HOME")
-    .orElse(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
-    .get()
-
-android.sourceSets.getByName("main").jniLibs.directories.add(rustOutputDir.get().asFile.absolutePath)
-
-val buildRust = tasks.register<Exec>("buildRust") {
-    group = "build"
-    description = "Compile le cœur Rust pour les ABI Android 64 bits"
-    workingDir = rootProject.file("core-rust")
-    inputs.files(
-        fileTree(rootProject.file("core-rust")) {
-            include("Cargo.toml", "Cargo.lock", "src/**/*.rs")
-        },
-        rootProject.file(".cargo/config.toml"),
-    )
-    outputs.dir(rustOutputDir)
-    environment("ANDROID_NDK_HOME", ndkHome)
-    commandLine(
-        "cargo",
-        "ndk",
-        "--target",
-        "arm64-v8a",
-        "--target",
-        "x86_64",
-        "--platform",
-        "24",
-        "--output-dir",
-        rustOutputDir.get().asFile.absolutePath,
-        "--manifest-path",
-        rootProject.file("core-rust/Cargo.toml").absolutePath,
-        "build",
-        "--release",
-    )
-}
-
-val testRust = tasks.register<Exec>("testRust") {
-    group = "verification"
-    description = "Exécute les tests du cœur Rust"
-    workingDir = rootProject.file("core-rust")
-    commandLine(
-        "cargo",
-        "test",
-        "--manifest-path",
-        rootProject.file("core-rust/Cargo.toml").absolutePath,
-    )
-}
-
-tasks.named("preBuild") {
-    dependsOn(buildRust)
-}
-
-tasks.named("check") {
-    dependsOn(testRust)
-}
-
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -141,11 +83,8 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
-    implementation(libs.room.runtime)
-    implementation(libs.room.ktx)
     implementation(libs.coroutines.android)
     implementation(libs.litertlm.android)
-    ksp(libs.room.compiler)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }

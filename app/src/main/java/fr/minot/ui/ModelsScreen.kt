@@ -1,383 +1,190 @@
 package fr.minot.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import fr.minot.R
+import fr.minot.ai.AiModel
 import fr.minot.ai.ModelRole
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import fr.minot.ui.theme.*
 
-private enum class ModelFilter(val label: String) {
-    ALL("Tous"),
-    TRANSCRIPTION("Transcription"),
-    CONVERSATION("Assistant"),
+internal fun AiModel.picture() = when {
+    role==ModelRole.TRANSCRIPTION -> Sprite.MIC
+    name.contains("Qwen",true) -> Sprite.MOUNTAIN
+    name.contains("Gemma",true) -> Sprite.FLOWER
+    name.contains("DeepSeek",true) -> Sprite.WAVE
+    name.contains("LFM",true) -> Sprite.TREE
+    name.contains("Phi",true) -> Sprite.CODE
+    else -> Sprite.STAR
+}
+internal fun AiModel.headline() = when {
+    experimental -> "Expérimental"
+    id=="qwen-06b" || id=="whisper-tiny" -> "Pour débuter"
+    role==ModelRole.TRANSCRIPTION -> "Dictée"
+    else -> "Conversation"
 }
 
 @Composable
-fun ModelsScreen(viewModel: ModelsViewModel = viewModel()) {
-    val states by viewModel.states.collectAsStateWithLifecycle()
-    val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
-    var filter by rememberSaveable { mutableStateOf(ModelFilter.ALL) }
-    var pendingLargeModel by rememberSaveable { mutableStateOf<String?>(null) }
-    val pendingState = states.firstOrNull { it.model.id == pendingLargeModel }
-
-    LaunchedEffect(Unit) {
-        viewModel.refreshFiles()
-        viewModel.refreshCatalog()
+fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)->Unit,
+               detail:String?,show:(String?)->Unit,busy:Boolean,onUse:(ModelUiState)->Unit,
+               onRemove:(ModelUiState)->Unit,back:()->Unit) {
+    val sync by vm.catalogState.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    val list=rememberLazyListState()
+    val shown=remember(items,query,tab) {
+        items.filter {
+            val model=it.model
+            val matches=when(tab) {
+                0 -> model.role==ModelRole.CONVERSATION
+                1 -> model.role==ModelRole.TRANSCRIPTION
+                else -> it.downloaded || it.downloading || it.downloadedBytes>0
+            }
+            matches && (model.name+" "+model.repoId).contains(query.trim(),ignoreCase=true)
+        }.sortedWith(compareByDescending<ModelUiState>{it.selected}.thenByDescending{it.downloaded}
+            .thenBy { it.model.experimental }.thenBy { it.model.sizeBytes })
     }
-
-    val filteredStates = states.filter { state ->
-        when (filter) {
-            ModelFilter.ALL -> true
-            ModelFilter.TRANSCRIPTION -> state.model.role == ModelRole.TRANSCRIPTION
-            ModelFilter.CONVERSATION -> state.model.role == ModelRole.CONVERSATION
+    LaunchedEffect(query,tab) {list.scrollToItem(0)}
+    Column {
+        Bar("Modèles",back) {
+            if(sync.refreshing) Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp)
+            } else Action(Glyph.REFRESH,"Actualiser le catalogue"){vm.refreshCatalog(true)}
         }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            MinotHeader(
-                kicker = "IA EMBARQUÉE",
-                title = "Modèles",
-                subtitle = "Un catalogue qui évolue, des capacités qui restent sur ton téléphone.",
-                trailing = {
-                    IconButton(onClick = { viewModel.refreshCatalog(force = true) }) {
-                        Icon(
-                            painterResource(R.drawable.ic_refresh),
-                            contentDescription = "Actualiser le catalogue",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-            )
-        }
-        item {
-            CatalogStatusCard(
-                state = catalogState,
-                modelCount = states.size,
-            )
-        }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ModelFilter.entries) { entry ->
-                    FilterChip(
-                        selected = filter == entry,
-                        onClick = { filter = entry },
-                        label = { Text(entry.label) },
-                        shape = MaterialTheme.shapes.small,
-                    )
+        Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Choices(listOf("Chat","Dictée","Installés"),tab){query="";switch(it)}
+            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
+                .border(1.dp,colors.outlineVariant,MaterialTheme.shapes.medium)
+                .heightIn(min=50.dp).padding(start=16.dp,end=4.dp), verticalAlignment=Alignment.CenterVertically) {
+                Mark(Glyph.SEARCH,colors.onSurfaceVariant,18.dp)
+                BasicTextField(query,{query=it},Modifier.weight(1f).padding(horizontal=12.dp,vertical=12.dp),
+                    singleLine=true,textStyle=fonts.bodyLarge.copy(color=colors.onSurface),cursorBrush=SolidColor(Ember)) { field ->
+                    Box { if(query.isEmpty())Text("Rechercher un modèle",style=fonts.bodyLarge,color=colors.onSurfaceVariant); field() }
                 }
+                if(query.isNotEmpty())Action(Glyph.CLOSE,"Effacer la recherche"){query=""}
             }
         }
-        items(filteredStates, key = { it.model.id }) { state ->
-            ModelCatalogCard(
-                state = state,
-                onDownload = {
-                    if (state.model.sizeBytes >= LARGE_MODEL_BYTES) {
-                        pendingLargeModel = state.model.id
-                    } else {
-                        viewModel.download(state.model)
-                    }
-                },
-                onCancel = { viewModel.cancel(state.model) },
-                onDelete = { viewModel.delete(state.model) },
-                onSelect = { viewModel.select(state.model) },
-            )
-        }
-        item {
-            Text(
-                "Les modèles communautaires sont détectés automatiquement. Leur compatibilité dépend du téléphone et de la version de LiteRT-LM.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            )
-        }
-    }
-
-    if (pendingState != null) {
-        AlertDialog(
-            onDismissRequest = { pendingLargeModel = null },
-            title = { Text("Téléchargement volumineux") },
-            text = {
-                Text(
-                    "${pendingState.model.name} occupe ${formatBytes(pendingState.model.sizeBytes)}. " +
-                        "Prévois aussi environ ${formatBytes(pendingState.model.recommendedRamBytes)} de RAM disponible pour l’utiliser.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.download(pendingState.model)
-                        pendingLargeModel = null
-                    },
-                ) {
-                    Text("Télécharger")
+        LazyColumn(state=list,contentPadding=PaddingValues(start=20.dp,end=20.dp,top=18.dp,bottom=28.dp)) {
+            item {
+                if(sync.error!=null && tab!=2)Text("Catalogue local · synchronisation partielle",
+                    color=colors.onSurfaceVariant,style=fonts.bodySmall,modifier=Modifier.padding(bottom=8.dp))
+                Caption(if(tab==2) formatBytes(items.sumOf { it.downloadedBytes })+" sur le téléphone"
+                    else "Hugging Face  /  "+shown.size)
+                Spacer(Modifier.height(6.dp))
+            }
+            if(shown.isEmpty())item {
+                Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Pixel(Sprite.COMPASS,Modifier.size(64.dp))
+                    Spacer(Modifier.height(16.dp))
+                    Text(if(query.isBlank())"Aucun modèle installé" else "Aucun résultat",style=fonts.titleLarge)
+                    TextButton(onClick={query="";switch(0)}){Text("Voir les modèles de chat")}
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingLargeModel = null }) { Text("Annuler") }
-            },
-        )
+            }
+            items(shown,key={it.model.id}) { item ->
+                ModelRow(item,{show(item.model.id)},{vm.cancel(item.model)})
+                HorizontalDivider(color=colors.outlineVariant)
+            }
+        }
     }
+    val chosen=items.firstOrNull{it.model.id==detail}
+    if(detail!=null && chosen==null && items.isNotEmpty()) LaunchedEffect(detail) { show(null) }
+    if(chosen!=null) ModelDetail(chosen,busy,{show(null)},{onUse(chosen)},
+        {vm.download(chosen.model)},{vm.cancel(chosen.model)},{onRemove(chosen);show(null)})
 }
 
 @Composable
-private fun CatalogStatusCard(
-    state: CatalogUiState,
-    modelCount: Int,
-) {
-    MinotCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_shield),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(26.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "$modelCount modèles dans le catalogue",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    when {
-                        state.refreshing -> "Synchronisation avec Hugging Face…"
-                        state.error != null -> "Mode local · ${state.error}"
-                        state.updatedAt > 0L -> "À jour · ${formatCatalogDate(state.updatedAt)}"
-                        else -> "Catalogue local prêt · synchronisation à la prochaine ouverture"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+private fun ModelRow(item:ModelUiState,open:()->Unit,pause:()->Unit) {
+    val m=item.model
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick=open)
+        .padding(vertical=15.dp),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant),
+            contentAlignment=Alignment.Center){Pixel(m.picture(),Modifier.size(33.dp))}
+        Column(Modifier.weight(1f).padding(horizontal=14.dp)) {
+            Text(m.name,style=fonts.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            val status=when {
+                item.downloading -> item.progress.toString()+" %"
+                item.downloaded && item.selected -> "Actif"
+                item.downloaded -> "Installé"
+                item.error!=null -> "À réessayer"
+                item.downloadedBytes>0L -> "En pause"
+                else -> m.headline()
             }
-            if (state.refreshing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+            Text(formatBytes(m.sizeBytes)+" · "+status,style=fonts.bodySmall,
+                color=if(item.downloaded && item.selected)colors.secondary else colors.onSurfaceVariant)
+            if(item.downloading) { Spacer(Modifier.height(6.dp));Meter(item.progress) }
+        }
+        when {
+            item.downloading -> Action(Glyph.PAUSE,"Suspendre "+m.name,perform=pause)
+            item.downloaded -> Mark(if(item.selected) Glyph.CHECK else Glyph.NEXT,colors.secondary)
+            else -> Mark(Glyph.DOWNLOAD,colors.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Unit,
+                        download:()->Unit,pause:()->Unit,remove:()->Unit) {
+    var deleting by remember { mutableStateOf(false) }
+    val m=item.model
+    val isVoice=m.role==ModelRole.TRANSCRIPTION
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+        containerColor=colors.background) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=24.dp,end=24.dp,bottom=24.dp),
+            verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Pixel(m.picture(),Modifier.size(58.dp))
+                Column(Modifier.weight(1f).padding(start=16.dp)) {
+                    Caption(m.headline(),colors.primary)
+                    Text(m.name,style=fonts.headlineSmall)
+                }
+            }
+            Text(if(isVoice)"Transforme ta voix en texte sur ce téléphone. Tu peux relire le message avant de l’envoyer."
+                else if(m.experimental)"Ce modèle communautaire peut être lent ou incompatible avec certains téléphones."
+                else "Une fois téléchargé, ce modèle te permet de discuter sans connexion.",
+                style=fonts.bodyLarge,color=colors.onSurfaceVariant)
+            Info("Stockage",formatBytes(m.sizeBytes))
+            Info("Mémoire conseillée",formatBytes(m.recommendedRamBytes))
+            Info("Format",m.format)
+            Info("Source",m.repoId.ifBlank {m.source})
+            item.error?.let { Text(it,color=colors.error,style=fonts.bodyMedium) }
+            when {
+                item.downloading -> {
+                    Meter(item.progress)
+                    Text(formatBytes(item.downloadedBytes)+" / "+formatBytes(m.sizeBytes)+" · "+item.progress+" %",style=fonts.bodyMedium)
+                    Primary("Mettre en pause",Glyph.PAUSE,click=pause)
+                }
+                item.downloaded -> Primary(if(isVoice)"Utiliser pour la dictée" else "Discuter avec ce modèle",enabled=!busy,click=use)
+                else -> Primary((if(item.downloadedBytes>0L)"Reprendre" else "Télécharger")+" · "+formatBytes(m.sizeBytes),
+                    Glyph.DOWNLOAD,click=download)
+            }
+            if(busy && item.downloaded)Text("Attends la fin de la réponse ou de la dictée.",style=fonts.bodySmall)
+            if(!item.downloading && (item.downloaded || item.downloadedBytes>0L)) {
+                TextButton(onClick={deleting=true},enabled=!busy,modifier=Modifier.align(Alignment.CenterHorizontally)){
+                    Text("Supprimer du téléphone",color=if(!busy)colors.error else colors.onSurfaceVariant)
+                }
             }
         }
     }
+    if(deleting)Decision("Retirer ce modèle ?",m.name+" pourra être téléchargé à nouveau.","Supprimer",{deleting=false},remove)
 }
 
 @Composable
-private fun ModelCatalogCard(
-    state: ModelUiState,
-    onDownload: () -> Unit,
-    onCancel: () -> Unit,
-    onDelete: () -> Unit,
-    onSelect: () -> Unit,
-) {
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    MinotCard {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(44.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(
-                            if (state.model.role == ModelRole.TRANSCRIPTION) {
-                                R.drawable.ic_mic
-                            } else {
-                                R.drawable.ic_chat
-                            },
-                        ),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(25.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(state.model.name, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        state.model.format,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                ModelStatusPill(state)
-            }
-            state.model.badge?.let { badge ->
-                MinotPill(
-                    badge,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-            Text(
-                state.model.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    formatBytes(state.model.sizeBytes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    "RAM conseillée · ${formatBytes(state.model.recommendedRamBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                state.model.source,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (state.model.experimental) {
-                Text(
-                    "Expérimental · compatibilité à valider sur ton appareil",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-            if (state.model.sizeBytes >= LARGE_MODEL_BYTES) {
-                Text(
-                    "Fichier volumineux · vérifie l’espace de stockage avant de continuer",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-            ModelDownloadControls(
-                state = state,
-                onDownload = onDownload,
-                onCancel = onCancel,
-            )
-            if (state.downloaded) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (state.selected) {
-                        MinotPill(
-                            "MODÈLE ACTIF",
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            leading = {
-                                Icon(
-                                    painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            },
-                        )
-                    } else {
-                        OutlinedButton(
-                            onClick = onSelect,
-                            shape = MaterialTheme.shapes.small,
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp),
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text("Utiliser ce modèle")
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Icon(
-                            painterResource(R.drawable.ic_trash),
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text("Supprimer")
-                    }
-                }
-            }
-        }
-    }
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Supprimer le modèle ?") },
-            text = {
-                Text(
-                    if (state.selected) {
-                        "Ce modèle est actif. Minot utilisera le modèle par défaut après sa suppression."
-                    } else {
-                        "Le fichier sera supprimé de ton téléphone. Tu pourras le retélécharger plus tard."
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                    },
-                ) {
-                    Text("Supprimer")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Annuler") }
-            },
-        )
+private fun Info(key:String,value:String) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text(key,Modifier.weight(.43f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+        Text(value,Modifier.weight(.57f),style=fonts.titleSmall)
     }
 }
-
-private const val LARGE_MODEL_BYTES = 2_147_483_648L
-
-private fun formatCatalogDate(timestamp: Long): String =
-    SimpleDateFormat("dd MMM · HH:mm", Locale.FRANCE).format(Date(timestamp))

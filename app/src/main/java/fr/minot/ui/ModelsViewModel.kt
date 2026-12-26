@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import fr.minot.MinotApplication
 import fr.minot.ai.AiModel
 import fr.minot.ai.ModelDownloader
-import fr.minot.core.MinotCore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,7 +52,6 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val catalogState = mutableCatalogState.asStateFlow()
-    val rustVersion = runCatching { MinotCore.version() }.getOrElse { "indisponible" }
 
     init {
         refreshFiles()
@@ -119,7 +117,10 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(downloading = true, error = null)
             }
             try {
-                downloader.download(model, manager.file(model)) { progress ->
+                var lastPercent = -1
+                downloader.download(model, manager.file(model)) transfer@{ progress ->
+                    if (progress.percent == lastPercent) return@transfer
+                    lastPercent = progress.percent
                     update(model.id) {
                         it.copy(
                             downloadedBytes = progress.downloadedBytes,
@@ -138,7 +139,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } catch (error: CancellationException) {
                 update(model.id) {
-                    it.copy(downloading = false, error = null)
+                    it.copy(downloading = false, error = null, downloadedBytes=manager.partialSize(model), progress=progressFor(model,manager.partialSize(model)))
                 }
                 throw error
             } catch (error: Exception) {
@@ -166,7 +167,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun delete(model: AiModel) {
-        downloadJobs[model.id]?.cancel()
+        if (downloadJobs[model.id]?.isActive == true) return
         viewModelScope.launch(Dispatchers.IO) {
             manager.file(model).delete()
             File(manager.file(model).path + ".part").delete()

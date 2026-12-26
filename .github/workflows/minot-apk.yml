@@ -1,0 +1,102 @@
+name: Minot 0.4.0 - APK de test
+on:
+  push:
+    branches: [minot-pixel-040]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Préparer Android et Java 17
+        run: |
+          set -eu
+          for pkg in 'platforms;android-37.2' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.31.6'; do
+            dir="$ANDROID_HOME/${pkg%;*}/${pkg#*;}"
+            if [[ ! -f "$dir/package.xml" && ! -f "$dir/source.properties" ]]; then
+              echo "Installation de $pkg"
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$pkg"
+              test -d "$dir"
+            fi
+          done
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Isoler la version de test des installations existantes
+        run: |
+          sed -i '/^    buildTypes {$/a\        getByName("debug") { applicationIdSuffix = ".test.v040" }' app/build.gradle.kts
+          mkdir -p app/src/debug/res/values
+          echo '<resources><string name="app_name">Minot 0.4 Test</string></resources>' > app/src/debug/res/values/test_name.xml
+          grep -F 'applicationIdSuffix = ".test.v040"' app/build.gradle.kts
+
+      - name: Compiler Minot
+        run: bash ./gradlew --no-daemon --no-configuration-cache :app:assembleDebug
+
+      - name: Vérifier la version, la signature et les bibliothèques natives
+        run: |
+          apk=Minot-0.4.0-test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/minot-version.txt"
+          grep "^package: " "$RUNNER_TEMP/minot-version.txt" | grep -F "name='fr.minot.test.v040'" | grep -F "versionName='0.4.0'"
+          grep -F "application-label:'Minot 0.4 Test'" "$RUNNER_TEMP/minot-version.txt"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/minot-files.txt"
+          for abi in arm64-v8a x86_64; do
+            for lib in minot_whisper; do
+              grep -Fx "lib/$abi/lib$lib.so" "$RUNNER_TEMP/minot-files.txt"
+            done
+          done
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Exécuter les tests unitaires Android
+        run: |
+          bash ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest
+
+      - name: Conserver uniquement l’APK pendant un jour
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Minot-0.4.0-test.apk
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Autoriser la virtualisation sur le runner éphémère
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0660", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chown "$USER":kvm /dev/kvm
+
+      - name: Parcours sur Android 15 et captures
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 6144M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-snapshot -no-boot-anim -camera-back none
+          script: bash .github/minot-screens.sh
+
+      - name: Captures de test
+        if: always()
+        run: |
+          for f in android-*.png; do
+            test -f "$f" || continue
+            echo "Capture $f"
+            base64 -w 3800 "$f" | sed "s/^/SCREEN_$f /"
+          done

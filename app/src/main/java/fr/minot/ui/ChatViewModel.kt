@@ -1,260 +1,159 @@
 package fr.minot.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.*
 import fr.minot.MinotApplication
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import fr.minot.ai.AiModel
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.Executors
 
-data class ChatMessage(
-    val id: Long,
-    val text: String,
-    val fromUser: Boolean,
-)
-
+data class ChatMessage(val id: Long, val text: String, val fromUser: Boolean)
+data class ThreadData(val id: Long, val messages: List<ChatMessage>) {
+    val title get() = messages.firstOrNull()?.text?.trim()?.replace('\n',' ')?.take(72).orEmpty()
+}
 data class ChatUiState(
-    val messages: List<ChatMessage> = emptyList(),
-    val modelAvailable: Boolean = false,
-    val modelName: String = "Qwen3 0.6B",
-    val modelSizeBytes: Long = 0L,
-    val modelExperimental: Boolean = false,
-    val modelReady: Boolean = false,
-    val isLoading: Boolean = false,
-    val isResponding: Boolean = false,
+    val current: ThreadData = ThreadData(0L,emptyList()),
+    val recent: List<ThreadData> = emptyList(),
+    val loading: Boolean = false,
+    val replying: Boolean = false,
+    val loaded: String? = null,
     val error: String? = null,
-)
+) {
+    val busy get() = loading || replying
+}
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MinotApplication
-    private val modelManager = app.modelManager
-    private val executor = Executors.newSingleThreadExecutor()
-    private val dispatcher = executor.asCoroutineDispatcher()
+    private val manager = app.modelManager
+    private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val mutex = Mutex()
-    private val mutableState = MutableStateFlow(ChatUiState())
+    private val lock = Mutex()
+    private val mutable = MutableStateFlow(ChatUiState())
+    val state = mutable.asStateFlow()
     private var engine: Engine? = null
-    private var conversation: Conversation? = null
-    private var loadedModelId: String? = null
-    private var nextMessageId = 1L
+    private var modelId: String? = null
+    private var serial = 1L
+    @Volatile private var active: Conversation? = null
+    @Volatile private var stopped = false
 
-    val state = mutableState.asStateFlow()
-
-    init {
-        refreshModelAvailability()
+    fun dismissError() { mutable.update { it.copy(error = null) } }
+    fun open(id: Long? = null) {
+        val s = mutable.value
+        if (s.busy || id == s.current.id) return
+        val target = if (id == null) ThreadData(serial++, emptyList())
+            else s.recent.firstOrNull { it.id == id } ?: return
+        val history = (listOf(s.current) + s.recent).filter { it.id != id && it.messages.isNotEmpty() }
+        mutable.value = s.copy(current=target,recent=history.take(24),error=null)
     }
-
-    fun refreshModelAvailability() {
-        val model = modelManager.llm
-        val selectionChanged = loadedModelId != null && loadedModelId != model.id
-        mutableState.update {
-            it.copy(
-                modelAvailable = modelManager.isDownloaded(model),
-                modelName = model.name,
-                modelSizeBytes = model.sizeBytes,
-                modelExperimental = model.experimental,
-                modelReady = if (selectionChanged) false else it.modelReady,
-            )
-        }
+    fun delete(id: Long) {
+        if (mutable.value.busy) return
+        mutable.update { s -> s.copy(
+            recent=s.recent.filterNot { it.id == id },
+            current=if (s.current.id==id) ThreadData(serial++,emptyList()) else s.current,
+            error=null) }
     }
-
-    fun loadModel() {
-        scope.launch {
-            mutex.withLock {
-                val model = modelManager.llm
-                if (engine != null && loadedModelId == model.id) {
-                    mutableState.update { it.copy(modelReady = true, error = null) }
-                    return@withLock
-                }
-                if (engine != null) {
-                    releaseLocked()
-                    mutableState.update { it.copy(modelReady = false) }
-                }
-                val modelFile = modelManager.file(model)
-                if (!modelManager.isDownloaded(model)) {
-                    mutableState.update {
-                        it.copy(error = "Téléchargez ${model.name} dans l’onglet Modèles")
-                    }
-                    return@withLock
-                }
-                mutableState.update { it.copy(isLoading = true, error = null) }
-                try {
-                    if (!modelManager.hasValidChecksum(model)) {
-                        throw IllegalStateException("Le modèle est incomplet ou corrompu. Supprimez-le et retéléchargez-le.")
-                    }
-                    val config = EngineConfig(
-                        modelPath = modelFile.absolutePath,
-                        backend = Backend.CPU(),
-                        cacheDir = app.cacheDir.absolutePath,
-                    )
-                    val candidate = Engine(config)
-                    candidate.initialize()
-                    engine = candidate
-                    conversation = candidate.createConversation(defaultConversationConfig())
-                    loadedModelId = model.id
-                    mutableState.update {
-                        it.copy(modelReady = true, isLoading = false, modelAvailable = true)
-                    }
-                } catch (error: Exception) {
-                    releaseLocked()
-                    mutableState.update {
-                        it.copy(
-                            modelReady = false,
-                            isLoading = false,
-                            error = error.message ?: "Chargement du modèle impossible",
-                        )
-                    }
-                } catch (error: LinkageError) {
-                    releaseLocked()
-                    mutableState.update {
-                        it.copy(
-                            modelReady = false,
-                            isLoading = false,
-                            error = "Le moteur LiteRT-LM n’a pas pu être chargé sur cet appareil",
-                        )
-                    }
-                }
-            }
-        }
+    fun unload() {
+        if (!mutable.value.busy) scope.launch { lock.withLock { release() } }
     }
-
-    fun send(text: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) {
-            return
-        }
-        scope.launch {
-            mutex.withLock {
-                val currentConversation = conversation
-                if (currentConversation == null || mutableState.value.isResponding) {
-                    return@withLock
-                }
-                mutableState.update { state ->
-                    state.copy(
-                        messages = state.messages + ChatMessage(nextId(), clean, true),
-                        isResponding = true,
-                        error = null,
-                    )
-                }
-                try {
-                    val response = currentConversation.sendMessage(clean).toString()
-                    mutableState.update { state ->
-                        state.copy(
-                            messages = state.messages + ChatMessage(
-                                nextId(),
-                                response.ifBlank { "Réponse vide du modèle" },
-                                false,
-                            ),
-                        )
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    mutableState.update {
-                        it.copy(error = error.message ?: "Réponse impossible")
-                    }
-                } catch (error: LinkageError) {
-                    mutableState.update {
-                        it.copy(error = "Le moteur LiteRT-LM s’est arrêté pendant la réponse")
-                    }
-                } finally {
-                    mutableState.update { it.copy(isResponding = false) }
-                }
-            }
-        }
-    }
-
-    fun dismissError() {
-        mutableState.update { it.copy(error = null) }
-    }
-
-    fun unloadModel() {
-        scope.launch {
-            mutex.withLock {
-                releaseLocked()
-                mutableState.update {
-                    it.copy(modelReady = false, isLoading = false, isResponding = false)
-                }
-            }
-        }
-    }
-
-    fun clearConversation() {
-        scope.launch {
-            mutex.withLock {
-                val currentEngine = engine ?: return@withLock
-                closeConversationLocked()
-                try {
-                    conversation = currentEngine.createConversation(defaultConversationConfig())
-                    mutableState.update { it.copy(messages = emptyList(), error = null) }
-                } catch (error: Exception) {
-                    conversation = null
-                    mutableState.update {
-                        it.copy(error = error.message ?: "Nouvelle conversation impossible")
-                    }
-                }
-            }
-        }
-    }
-
-    private fun defaultConversationConfig() = ConversationConfig(
-        systemInstruction = Contents.of(
-            "Tu es Minot, un assistant personnel concis et utile. Réponds en français sauf si l’utilisateur écrit dans une autre langue. N’invente pas tes capacités.",
-        ),
-    )
-
-    private fun nextId(): Long = nextMessageId++
-
-    private fun closeConversationLocked() {
-        val current = conversation
-        conversation = null
-        if (current != null) {
-            try {
-                current.close()
-            } catch (_: IllegalStateException) {
-            }
-        }
-    }
-
-    private fun closeEngineLocked() {
-        val current = engine
+    private fun release() {
+        runCatching { engine?.close() }
         engine = null
-        if (current != null) {
-            try {
-                current.close()
-            } catch (_: IllegalStateException) {
+        modelId = null
+        mutable.update { it.copy(loaded=null) }
+    }
+    private fun prepare(model: AiModel): Engine {
+        if (modelId == model.id) engine?.let { return it }
+        release()
+        check(manager.hasValidChecksum(model)) { "Fichier incomplet. Supprime ce modèle et télécharge-le à nouveau." }
+        val fresh = Engine(EngineConfig(
+            modelPath=manager.file(model).absolutePath,backend=Backend.CPU(),cacheDir=app.cacheDir.absolutePath
+        ))
+        engine = fresh
+        fresh.initialize()
+        modelId = model.id
+        mutable.update { it.copy(loaded=model.id) }
+        return fresh
+    }
+    fun stop() {
+        stopped = true
+        scope.launch { runCatching { active?.cancelProcess() } }
+    }
+    fun send(text:String, retry:Boolean=false): Boolean {
+        val input = text.trim()
+        val previous = mutable.value
+        val model = manager.llm
+        if (input.isEmpty() || previous.busy || !manager.isDownloaded(model)) return false
+        val history = if (retry) previous.current.messages.dropLastWhile { !it.fromUser }.dropLast(1)
+            else previous.current.messages
+        val prompt = ChatMessage(serial++,input,true)
+        val replyId = serial++
+        val pending = history + prompt
+        stopped = false
+        mutable.value = previous.copy(current=previous.current.copy(messages=pending),
+            loading=previous.loaded != model.id,replying=true,error=null)
+        scope.launch {
+            lock.withLock {
+                val answer = StringBuilder()
+                fun publish() {
+                    val rendered = answer.toString()
+                    if (rendered.isNotBlank()) mutable.update {
+                        it.copy(current=it.current.copy(messages=pending + ChatMessage(replyId,rendered,false)))
+                    }
+                }
+                try {
+                    val ready = prepare(model)
+                    if(stopped) return@withLock
+                    // Bound prefill work when returning to an older conversation.
+                    val context = history.windowed(2).filter { it[0].fromUser && !it[1].fromUser }
+                        .takeLast(4).flatMap {
+                            listOf(Message.user(it[0].text.take(600)), Message.model(it[1].text.take(1100)))
+                        }
+                    val config = ConversationConfig(
+                        systemInstruction=Contents.of("Tu es Minot, un assistant local. Réponds directement en français ou dans la langue de la demande. Sois précis et honnête."),
+                        initialMessages=context
+                    )
+                    ready.createConversation(config).use { conversation ->
+                        active = conversation
+                        mutable.update { it.copy(loading=false) }
+                        if (!stopped) {
+                            var lastFrame = 0L
+                            conversation.sendMessageAsync(input).collect { chunk ->
+                                if (!stopped) {
+                                    answer.append(chunk.toString())
+                                    val now=SystemClock.elapsedRealtime()
+                                    if (now-lastFrame>=42) { publish(); lastFrame=now }
+                                }
+                            }
+                        }
+                    }
+                    if (!stopped && answer.isBlank()) mutable.update { it.copy(error="Réponse vide. Essaie une autre formulation.") }
+                } catch (e: Exception) {
+                    if(!stopped) {
+                        release()
+                        mutable.update { it.copy(error=e.message?.take(200) ?: "Réponse impossible. Essaie un modèle plus léger.") }
+                    }
+                } catch (_: LinkageError) {
+                    release()
+                    mutable.update { it.copy(error="Le moteur local ne fonctionne pas sur cet appareil.") }
+                } finally {
+                    active=null
+                    publish()
+                    mutable.update { it.copy(loading=false,replying=false) }
+                }
             }
         }
+        return true
     }
-
-    private fun releaseLocked() {
-        closeConversationLocked()
-        closeEngineLocked()
-        loadedModelId = null
-    }
-
     override fun onCleared() {
-        val job = scope.launch {
-            mutex.withLock { releaseLocked() }
-        }
-        job.invokeOnCompletion {
-            dispatcher.close()
+        stop()
+        scope.launch { lock.withLock { release() } }.invokeOnCompletion {
             scope.cancel()
+            dispatcher.close()
         }
     }
 }

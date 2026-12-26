@@ -34,14 +34,14 @@ fun AppUpdateDialog(
                 onDismiss()
             }
         },
-        icon = { MinotPixelMark(Modifier.size(32.dp)) },
+        icon = { Pixel(Sprite.COMPASS,Modifier.size(52.dp)) },
         title = {
             Text(
                 when (state.status) {
                     UpdateStatus.CHECKING -> "Recherche de mise à jour"
                     UpdateStatus.UP_TO_DATE -> "Minot est à jour"
                     UpdateStatus.AVAILABLE -> "Nouvelle version disponible"
-                    UpdateStatus.NO_RELEASE -> "Aucune release publiée"
+                    UpdateStatus.NO_RELEASE -> "Aucune version publiée"
                     UpdateStatus.ERROR -> "Vérification impossible"
                     UpdateStatus.DOWNLOADING -> "Téléchargement de la mise à jour"
                     UpdateStatus.IDLE -> "Mise à jour de Minot"
@@ -51,9 +51,9 @@ fun AppUpdateDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (state.status) {
-                    UpdateStatus.CHECKING -> Text("Consultation de la dernière release GitHub…")
+                    UpdateStatus.CHECKING -> Text("Recherche sur GitHub…")
                     UpdateStatus.UP_TO_DATE -> Text(
-                        "Version actuelle : ${state.currentVersion}\nDernière release GitHub : ${release?.tagName ?: "inconnue"}",
+                        "Version actuelle : ${state.currentVersion}\nGitHub : ${release?.tagName ?: "inconnue"}",
                     )
                     UpdateStatus.NO_RELEASE -> Text(
                         "Aucune version n’est encore publiée sur GitHub. Minot revérifiera automatiquement plus tard.",
@@ -63,7 +63,7 @@ fun AppUpdateDialog(
                         if (release == null) {
                             Text("Les informations de la nouvelle version sont indisponibles.")
                         } else {
-                            MinotPill(release.tagName)
+                            Caption(release.tagName,colors.primary)
                             Text(release.title, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "Version installée : ${state.currentVersion}",
