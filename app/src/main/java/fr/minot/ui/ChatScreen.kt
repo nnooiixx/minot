@@ -50,6 +50,7 @@ private val prompts=listOf(
 @Composable
 fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:VoiceState,
              selected:ModelUiState?,speech:ModelUiState?,draft:String,edit:(String)->Unit,
+             online:Boolean,setOnline:(Boolean)->Unit,
              menu:()->Unit,fresh:()->Unit,models:()->Unit,voices:()->Unit,transfer:()->Unit) {
     val focus=LocalFocusManager.current
     val field=remember { FocusRequester() }
@@ -65,8 +66,8 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
         if(speech?.downloaded!=true) voices() else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
     fun send() {
-        if(selected?.downloaded!=true) { models();return }
-        if(chat.send(draft)) { cursor=TextFieldValue(); edit("");focus.clearFocus() }
+        if(!online && selected?.downloaded!=true) { models();return }
+        if(chat.send(draft,online=online)) { setOnline(false);cursor=TextFieldValue(); edit("");focus.clearFocus() }
     }
     fun fill(text:String) {
         cursor=TextFieldValue(text,TextRange(text.length))
@@ -128,7 +129,13 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                     Spacer(Modifier.height(26.dp))
                 }
             } else key(state.current.id) {
-                Messages(state,typing,{ fill(it) },{ if(installed)chat.send(it,true) else models() })
+                Messages(state,typing,{ setOnline(false);fill(it) }) { request ->
+                    when {
+                        request.web && request.sources.isEmpty() -> { setOnline(true);fill(request.text) }
+                        installed -> chat.send(request.text,retry=true)
+                        else -> models()
+                    }
+                }
             }
         }
         val error=mic.error ?: state.error
@@ -143,6 +150,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
             if(!typing) {
                 VoiceBar(mic,voice::cancel,voice::finish)
             } else {
+                if(online)WebHint(draft)
                 BasicTextField(fieldValue,{ cursor=it; edit(it.text) },
                     Modifier.fillMaxWidth().focusRequester(field).padding(horizontal=12.dp,vertical=9.dp),
                     textStyle=fonts.bodyLarge.copy(color=colors.onSurface),maxLines=5,
@@ -158,6 +166,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                             style=fonts.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false))
                     }
                     }
+                    WebSwitch(online,!state.busy,setOnline)
                     Action(Glyph.MIC,"Dicter un message",!state.busy,perform=::speak)
                     if(state.busy) Action(Glyph.STOP,"Arrêter",tint=colors.background,fill=colors.onSurface,perform=chat::stop)
                     else Action(Glyph.SEND,"Envoyer",draft.isNotBlank(),
@@ -214,7 +223,7 @@ private fun VoiceBar(state:VoiceState,cancel:()->Unit,finish:()->Unit) {
 }
 
 @Composable
-private fun Messages(state:ChatUiState,typing:Boolean,edit:(String)->Unit,retry:(String)->Unit) {
+private fun Messages(state:ChatUiState,typing:Boolean,edit:(String)->Unit,retry:(ChatMessage)->Unit) {
     val messages=state.current.messages
     val list=rememberLazyListState()
     val scope=rememberCoroutineScope()
@@ -229,7 +238,7 @@ private fun Messages(state:ChatUiState,typing:Boolean,edit:(String)->Unit,retry:
             if (state.busy && latest.fromUser) item(key="thinking") {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Mascot(Modifier.size(31.dp))
-                    Text(if(state.loading)"Chargement du modèle…" else "Minot réfléchit…",color=colors.onSurfaceVariant,style=fonts.bodyMedium)
+                    Text(state.webStatus ?: if(state.loading)"Chargement du modèle…" else "Minot réfléchit…",color=colors.onSurfaceVariant,style=fonts.bodyMedium)
                 }
             }
             items(messages.asReversed(),key={it.id}) { m ->
@@ -245,14 +254,15 @@ private fun Messages(state:ChatUiState,typing:Boolean,edit:(String)->Unit,retry:
                         Text(remember(m.text){ if(m.fromUser) AnnotatedString(m.text) else formatted(m.text) },
                             style=fonts.bodyLarge,color=colors.onSurface)
                     }
+                    if(m.web && (m.id!=latest.id || state.webStatus==null)) WebSources(m)
                     if(!state.busy || m.id!=latest.id)Row {
                         Action(Glyph.COPY,"Copier",tint=colors.onSurfaceVariant){
                             context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Minot",m.text))
                             if(android.os.Build.VERSION.SDK_INT<33) Toast.makeText(context,"Message copié",Toast.LENGTH_SHORT).show()
                         }
                         if(m.fromUser)Action(Glyph.EDIT,"Reprendre dans le brouillon",typing,colors.onSurfaceVariant){edit(m.text)}
-                        if(m.id==latest.id && !state.busy)Action(Glyph.REFRESH,"Réessayer",typing,colors.onSurfaceVariant){
-                            messages.lastOrNull{it.fromUser}?.let {retry(it.text)}
+                        if(m.id==latest.id && !state.busy)Action(Glyph.REFRESH,if(m.web && m.sources.isEmpty())"Reprendre la recherche" else "Réessayer",typing,colors.onSurfaceVariant){
+                            messages.lastOrNull{it.fromUser}?.let {retry(it)}
                         }
                     }
                 }

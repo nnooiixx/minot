@@ -25,6 +25,19 @@ private val pixels = mapOf(
     'T' to Color(0xFF007E6D), 'L' to Color(0xFF9BE7A4), 'F' to Color(0xFFF5799A)
 )
 enum class Sprite(val rows: List<String>) {
+    GLOBE(listOf(
+        "....CCCC....",
+        "..CCCLLLGG..",
+        ".CWCLLLGGGG.",
+        ".CWCCCGGCCB.",
+        "CCCGCCCCCBBB",
+        "CCLLGGCCCGBB",
+        "BCGLGGGCBGTB",
+        "BBBGGGBBBTTB",
+        ".BBGGTBBBBB.",
+        ".BBGTBBBBBB.",
+        "..BTBBBBBB..",
+        "....BBBB....")),
     MINOT(listOf("........YY........",
         ".......YWWY.......",
         "........OO........",

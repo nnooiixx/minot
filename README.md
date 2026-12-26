@@ -1,4 +1,4 @@
-# Minot 0.4 • Assistant Android local
+# Minot 0.5 • Assistant Android local
 
 Minot permet de discuter par écrit ou de dicter un message sur Android. Après installation des modèles, l’inférence et la transcription s’exécutent sur le téléphone. La première ouverture propose Qwen3 0.6B. Le bouton **Passer** permet d’explorer l’application sans télécharger de modèle.
 
@@ -10,6 +10,13 @@ Minot permet de discuter par écrit ou de dicter un message sur Android. Après 
 4. Le menu donne accès aux discussions de la session, aux téléchargements, aux thèmes et à la vérification des mises à jour.
 
 Le carnet de notes a été retiré. Aucun ancien fichier utilisateur n’est supprimé par une migration. L’APK de test possède un identifiant distinct et ne lit donc pas les données des installations précédentes. Les échanges ne sont pas sauvegardés entre deux processus Android. Copie les messages à conserver avant de quitter.
+
+## Consulter le Web sans clé API
+
+- Active **Web** pour un seul envoi. Saisis une recherche courte (280 caractères maximum) ou donne un à trois liens HTTPS publics. L’indication au-dessus du brouillon montre où partira la requête.
+- Avec des liens, Minot les ouvre directement. Avec une recherche, seul le message en cours est envoyé à la page HTML de DuckDuckGo. Minot tente ensuite de lire trois résultats au maximum. Évite les données privées et les liens confidentiels. Les sites contactés voient l’adresse IP du téléphone ou du réseau.
+- Touche une source pour vérifier l’extrait et ouvrir la page. Les sources restent accessibles sans modèle installé. Un modèle de chat est nécessaire pour rédiger une réponse et peut se tromper sur les faits et les références.
+- Les pages demandant une connexion, du JavaScript ou une vérification humaine peuvent être illisibles. Si la recherche est bloquée, choisis **Chercher dans le navigateur** puis **Partager → Minot 0.5 Test** sur la page qui t’intéresse. Relis le brouillon et appuie sur **Envoyer**.
 
 ## Développement
 

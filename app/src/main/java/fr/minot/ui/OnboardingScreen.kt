@@ -55,7 +55,7 @@ fun Welcome(model:ModelUiState?,start:()->Unit,choose:()->Unit,skip:()->Unit) {
                 Spacer(Modifier.height(13.dp))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                     Mark(Glyph.LOCK,colors.onSurfaceVariant,14.dp)
-                    Text("Tes messages restent sur ton téléphone",Modifier.padding(start=6.dp),color=colors.onSurfaceVariant,style=fonts.bodySmall)
+                    Text("Chat local par défaut · Web facultatif",Modifier.padding(start=6.dp),color=colors.onSurfaceVariant,style=fonts.bodySmall)
                 }
             }
         }

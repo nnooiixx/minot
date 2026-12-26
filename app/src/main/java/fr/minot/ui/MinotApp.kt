@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 private enum class Page { Welcome, Chat, Models, Settings }
 
 @Composable
-fun MinotApp() {
+fun MinotApp(sharedLink:String?=null, handled:()->Unit={}) {
     val context=LocalContext.current
     val prefs=remember { context.getSharedPreferences("minot_pixel",0) }
     var mode by remember { mutableIntStateOf(prefs.getInt("mode",0)) }
@@ -61,6 +61,7 @@ fun MinotApp() {
     val scope=rememberCoroutineScope()
     val drafts=remember { mutableStateMapOf<Long,String>() }
     val id=chatState.current.id
+    var online by remember(id) { mutableStateOf(false) }
     fun closeDrawer() { scope.launch { drawer.close() } }
     fun home() {
         prefs.edit { putBoolean("introduced",true) }
@@ -76,6 +77,16 @@ fun MinotApp() {
     }
     fun changeThread(key:Long?) {
         if(!busy) {chat.open(key); closeDrawer()}
+    }
+    LaunchedEffect(sharedLink,busy,id) {
+        if(sharedLink!=null && !busy) {
+            home()
+            closeDrawer()
+            val old=drafts[id].orEmpty().trimEnd()
+            drafts[id]=old.ifBlank { "Résume cette page" }+"\n"+sharedLink
+            online=true
+            handled()
+        }
     }
     LaunchedEffect(mic.result) {
         mic.result?.let { words ->
@@ -115,7 +126,7 @@ fun MinotApp() {
                             }, {browse(0)}, ::home)
                             Page.Chat -> ChatPage(
                                 chat,chatState,voice,mic,active,dictation,
-                                drafts[id].orEmpty(),{drafts[id]=it},
+                                drafts[id].orEmpty(),{drafts[id]=it},online,{online=it},
                                 { scope.launch { drawer.open() } }, {changeThread(null)},
                                 {browse(0)}, {browse(1,dictation?.model?.id)},
                                 {active?.let { if(it.downloading) models.cancel(it.model) else models.download(it.model) } }
@@ -226,7 +237,7 @@ private fun SettingsPage(mode:Int,theme:(Int)->Unit,motion:Boolean,animate:(Bool
             HorizontalDivider(color=colors.outlineVariant)
             Row(Modifier.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
                 Pixel(Sprite.TREE,Modifier.size(36.dp))
-                Text("Messages et dictée sont traités sur ce téléphone. Le catalogue et les mises à jour utilisent Internet.",
+                Text("Chat et dictée fonctionnent sur ton téléphone. Web envoie uniquement la recherche en cours à DuckDuckGo ou ouvre les liens fournis. Les sites voient ton adresse IP. Le catalogue et les mises à jour utilisent aussi Internet.",
                     Modifier.padding(start=14.dp),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
             }
             Spacer(Modifier.height(24.dp))

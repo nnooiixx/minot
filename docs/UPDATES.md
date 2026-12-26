@@ -33,7 +33,7 @@ Si plusieurs APK sont présents sans asset nommé `minot-app.apk`, Minot n’en 
 - Un `FileProvider` limité au sous-dossier `updates/` transmet l’APK au système.
 - **Android affiche sa propre confirmation avant l’installation. Minot ne peut pas installer silencieusement.**
 
-L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. La version de test 0.4 utilise son propre identifiant Android et ne remplace pas l’application stable.
+L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. La version de test 0.5 utilise son propre identifiant Android et s’installe à côté de la version stable et du test 0.4. Elle ne partage ni les données ni les modèles de ces installations.
 
 ## Limites et confidentialité
 
