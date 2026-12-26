@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Minot</string>
+    <string name="widget_hint">Demande à Minot…</string>
+    <string name="widget_open">Nouvelle discussion</string>
+    <string name="widget_photo">Prendre une photo</string>
+    <string name="widget_voice">Parler avec Minot</string>
+    <string name="widget_description">Écrire, parler ou prendre une photo</string>
 </resources>

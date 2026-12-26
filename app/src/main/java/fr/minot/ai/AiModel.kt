@@ -20,4 +20,9 @@ data class AiModel(
     val repoId: String = "",
     val recommendedRamBytes: Long = 0L,
     val experimental: Boolean = false,
+    /** Puce exigée par un paquet précompilé pour le NPU, par exemple « SM8750 ». */
+    val soc: String? = null,
+    val vision: Boolean = false,
+    /** Licence à accepter sur Hugging Face avant le téléchargement. */
+    val gated: Boolean = false,
 )

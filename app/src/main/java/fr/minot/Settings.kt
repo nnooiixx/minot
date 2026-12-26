@@ -1,0 +1,44 @@
+package fr.minot
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class WebMode(val label: String) { NEVER("Jamais"), ASK("Demander"), AUTO("Automatique") }
+
+data class Options(
+    /** 0 auto, 1 clair, 2 sombre, 3 noir AMOLED. */
+    val theme: Int = 0,
+    val motion: Boolean = true,
+    val haptics: Boolean = true,
+    val web: WebMode = WebMode.ASK,
+    val memory: Boolean = true,
+    val summaries: Boolean = true,
+    val preload: Boolean = true,
+    val bargeIn: Boolean = true,
+    val voice: String? = null,
+    val rate: Float = 1f,
+)
+
+class Settings(context: Context) {
+    val preferences: SharedPreferences = context.getSharedPreferences("minot_pixel", Context.MODE_PRIVATE)
+    private val mutable = MutableStateFlow(preferences.run {
+        Options(getInt("mode", 0), getBoolean("motion", true), getBoolean("haptics", true),
+            WebMode.entries.getOrElse(getInt("web", 1)) { WebMode.ASK },
+            getBoolean("memory", true), getBoolean("summaries", true), getBoolean("preload", true), getBoolean("barge", true),
+            getString("voice", null), getFloat("rate", 1f))
+    })
+    val options = mutable.asStateFlow()
+
+    fun update(change: (Options) -> Options) {
+        val next = change(mutable.value)
+        mutable.value = next
+        preferences.edit {
+            putInt("mode", next.theme); putBoolean("motion", next.motion); putBoolean("haptics", next.haptics); putInt("web", next.web.ordinal)
+            putBoolean("memory", next.memory); putBoolean("summaries", next.summaries); putBoolean("preload", next.preload)
+            putBoolean("barge", next.bargeIn); putString("voice", next.voice); putFloat("rate", next.rate)
+        }
+    }
+}

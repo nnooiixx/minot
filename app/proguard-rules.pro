@@ -3,3 +3,4 @@
 -keepclasseswithmembernames class * {
     native <methods>;
 }
+-dontwarn com.gemalto.jp2.**

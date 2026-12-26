@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_background" android:gravity="center_vertical"
+    android:orientation="horizontal" android:padding="8dp">
+    <ImageView android:id="@+id/widget_mascot" android:layout_width="48dp" android:layout_height="48dp"
+        android:contentDescription="@string/widget_open" />
+    <TextView android:id="@+id/widget_field" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+        android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:paddingStart="10dp" android:paddingEnd="6dp"
+        android:text="@string/widget_hint" android:textColor="@color/widget_text" android:textSize="15sp" />
+    <ImageView android:id="@+id/widget_photo" android:layout_width="48dp" android:layout_height="48dp" android:padding="13dp"
+        android:contentDescription="@string/widget_photo" android:src="@drawable/widget_camera" />
+    <ImageView android:id="@+id/widget_voice" android:layout_width="48dp" android:layout_height="48dp" android:padding="13dp"
+        android:background="@drawable/widget_round" android:contentDescription="@string/widget_voice" android:src="@drawable/widget_mic" />
+</LinearLayout>

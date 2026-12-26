@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_minot" android:previewLayout="@layout/widget_minot" android:previewImage="@drawable/ic_minot"
+    android:minWidth="250dp" android:minHeight="56dp" android:minResizeWidth="180dp" android:minResizeHeight="56dp"
+    android:targetCellWidth="4" android:targetCellHeight="1"
+    android:resizeMode="horizontal" android:updatePeriodMillis="0" android:widgetCategory="home_screen" />

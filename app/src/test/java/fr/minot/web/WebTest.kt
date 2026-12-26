@@ -6,7 +6,10 @@ import kotlinx.coroutines.*
 import org.jsoup.Jsoup
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class WebTest {
     private val article="La ville de Marseille est située au bord de la mer Méditerranée. Son Vieux-Port est un lieu très fréquenté."
     private val simple="<title>Marseille</title><article><p>$article</p></article>"
@@ -117,6 +120,75 @@ class WebTest {
             req.cancelAndJoin()
             assertTrue(req.isCancelled)
         }
+    }
+
+    @Test fun freshQuestionsAreDetectedLocally() {
+        for(q in listOf("Quelle est la météo à Marseille demain ?","Qui a gagné le match hier soir ?","Cherche sur Internet la recette du pistou",
+            "Prix du Galaxy S25","Quoi de neuf en 2026 ?","Lis https://example.org")) assertTrue(q,needsWeb(q,2026))
+        for(q in listOf("Traduis « la météo est belle » en anglais","Écris un poème sur l'actualité","Explique la photosynthèse","Que s'est-il passé en 1789 ?","Bonjour !")) assertFalse(q,needsWeb(q,2026))
+        assertEquals("la recette du pistou",searchTerms("Cherche sur Internet la recette du pistou"))
+        assertEquals("horaires du Mucem",searchTerms("Peux-tu chercher horaires du Mucem en ligne").removePrefix("Peux-tu chercher "))
+    }
+
+    private class Fake(override val braveKey:String?=null, val answers:Map<String,String>):WebServices {
+        val calls=mutableListOf<Pair<String,Map<String,String>>>()
+        override suspend fun json(url:okhttp3.HttpUrl, headers:Map<String,String>):String { calls+=url.host to headers; return answers[url.host] ?: throw Refused() }
+        override suspend fun icon(url:okhttp3.HttpUrl):String?="aWNvbg=="
+    }
+
+    @Test fun blockedEnginesFallBackAndRest() = runBlocking {
+        val asked=mutableListOf<String>()
+        var now=0L
+        val fake=Fake(answers=mapOf("fr.wikipedia.org" to """{"query":{"search":[{"title":"Vieux-Port de Marseille"}]}}"""))
+        val reader=WebReader(fake,{now}) { u ->
+            asked+=u.host
+            if(u.host.endsWith("duckduckgo.com")) throw Refused()
+            Jsoup.parse(simple,u.toString())
+        }
+        val first=reader.read("Vieux-Port Marseille")
+        assertEquals("https://fr.wikipedia.org/wiki/Vieux-Port_de_Marseille",first.pages.single().url)
+        assertTrue(first.notice!!.contains("Wikipédia"))
+        assertEquals("aWNvbg==",first.pages.single().icon)
+        assertEquals(listOf("html.duckduckgo.com","lite.duckduckgo.com","fr.wikipedia.org"),asked)
+        asked.clear(); reader.read("Vieux-Port Marseille")
+        assertEquals(listOf("fr.wikipedia.org"),asked)
+        now=11*60*1000L; asked.clear(); reader.read("Vieux-Port Marseille")
+        assertTrue("html.duckduckgo.com" in asked)
+    }
+
+    @Test fun offlineDoesNotPutEnginesToRest() = runBlocking {
+        var online=false
+        val reader=WebReader { u -> if(!online) throw IOException("hors ligne")
+            if(u.host=="html.duckduckgo.com") Jsoup.parse("<a class=result__a href=https://news.org>x</a>",u.toString()) else Jsoup.parse(simple,u.toString()) }
+        assertTrue(reader.read("Marseille").pages.isEmpty())
+        online=true
+        assertEquals("news.org",reader.read("Marseille").pages.single().host)
+    }
+
+    @Test fun braveKeyOnlyGoesToBraveAndOffTopicPagesAreDropped() = runBlocking {
+        val fake=Fake("secret",mapOf("api.search.brave.com" to """{"web":{"results":[{"url":"https://good.org/a"},{"url":"http://bad.org"},{"url":"https://off.org"}]}}"""))
+        val result=WebReader(fake) { u -> if(u.host=="off.org") Jsoup.parse("<article><p>"+"Recette de gâteau au chocolat et noisettes. ".repeat(5),u.toString()) else Jsoup.parse(simple,u.toString()) }.read("Marseille Méditerranée")
+        assertEquals(listOf("good.org"),result.pages.map {it.host})
+        assertEquals("api.search.brave.com",fake.calls.single().first)
+        assertEquals("secret",fake.calls.single().second["X-Subscription-Token"])
+    }
+
+    @Test fun datesAndIconsComeFromThePage() {
+        val page=publicUrl("https://www.site.fr/a")!!
+        val doc=Jsoup.parse("""<link rel="shortcut icon" href="https://cdn.tracker.net/i.png"><link rel="icon" href="/logo.png">
+            <script type="application/ld+json">{"datePublished": "2026-03-12T08:00:00Z"}</script>$simple""",page.toString())
+        assertEquals("2026-03-12",published(doc))
+        assertEquals("https://www.site.fr/logo.png",iconOf(doc,page).toString())
+        assertEquals("2026-03-12",extract(doc,page,"port")!!.date)
+        assertNull(published(Jsoup.parse(simple)))
+    }
+
+    @Test fun pdfPagesKeepTheirNumbers() {
+        val url=publicUrl("https://site.fr/rapport.pdf")!!
+        val doc=pdfDocument(fr.minot.docs.Pages(listOf("Rapport annuel\n"+article,"Le budget atteint douze millions d’euros cette année à Marseille.")),url)
+        val source=extract(doc,url,"budget")!!
+        assertEquals("Rapport annuel",source.title)
+        assertTrue(source.excerpt.contains("(p. 2) Le budget"))
     }
 
     // Only on CI. Report external availability separately from deterministic test assertions.

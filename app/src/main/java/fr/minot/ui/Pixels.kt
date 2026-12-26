@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import fr.minot.ui.theme.Motion
 import fr.minot.ui.theme.Night
@@ -64,33 +65,92 @@ enum class Sprite(val rows: List<String>) {
     MIC(listOf("....YY....","...YAAA...","...YAAA...","...AOOO...",".O.OOOO.O.",".O.RRRR.O.",".R..RR..R.","..RRRRRR..","....DD....","...DDDD...")),
     STAR(listOf("....YY....","....YY....","...AYYA...","..AYWWYA..","YYYWWWWYYY","AAAWWWWAAA","..OAYYAO..","...ORRO...","....RR....","....DD....")),
 }
-@Composable
-fun Pixel(sprite: Sprite, modifier: Modifier = Modifier, alive: Boolean = false) {
-    val animate = Motion.current && alive
-    var blink by remember { mutableStateOf(false) }
-    if (animate) LaunchedEffect(sprite) {
-        while (true) { delay(3450); blink = true; delay(155); blink = false }
-    }
-    Canvas(modifier) {
-        val scale = floor(min(size.width / sprite.rows.first().length, size.height / sprite.rows.size)).coerceAtLeast(1f)
-        val left = round((size.width - sprite.rows.first().length * scale) / 2)
-        val top = round((size.height - sprite.rows.size * scale) / 2)
-        sprite.rows.forEachIndexed { y, row ->
-            row.forEachIndexed { x, value ->
-                val key = if (animate && blink && y in 7..8 && (x in 5..6 || x in 11..12)) 'I' else value
-                pixels[key]?.let { drawRect(it, Offset(left + x*scale, top + y*scale), Size(scale, scale)) }
-            }
+private fun DrawScope.paint(rows: List<String>) {
+    val scale = floor(min(size.width / rows.first().length, size.height / rows.size)).coerceAtLeast(1f)
+    val left = round((size.width - rows.first().length * scale) / 2)
+    val top = round((size.height - rows.size * scale) / 2)
+    rows.forEachIndexed { y, row ->
+        // Les pixels voisins de même couleur sont dessinés en une seule fois.
+        var x = 0
+        while (x < row.length) {
+            var end = x + 1
+            while (end < row.length && row[end] == row[x]) end++
+            pixels[row[x]]?.let { drawRect(it, Offset(left + x*scale, top + y*scale), Size((end-x)*scale, scale)) }
+            x = end
         }
     }
 }
 
 @Composable
-fun Mascot(modifier: Modifier = Modifier) {
+fun Pixel(sprite: Sprite, modifier: Modifier = Modifier) { Canvas(modifier) { paint(sprite.rows) } }
+
+enum class Mood { IDLE, LISTENING, THINKING, SPEAKING, HAPPY, SLEEPY, SAD, HOT }
+
+/** Dessine l’expression sur le visage de base. [mouth] va de 0 à 3, [beat] alterne pour les petites animations. */
+internal fun face(mood: Mood, blink: Boolean = false, mouth: Int = 0, beat: Int = 0): List<String> {
+    val grid = Sprite.MINOT.rows.map { it.toCharArray() }
+    fun put(x: Int, y: Int, value: Char) { grid[y][x] = value }
+    fun clear() { for (y in 7..10) for (x in 4..13) if (grid[y][x] in "WYI") put(x, y, 'I') }
+    fun eyes(y: Int, value: Char, shift: Int = 0) { for (x in listOf(5, 6, 11, 12)) put(x + shift, y, value) }
+    clear()
+    when {
+        mood == Mood.SLEEPY -> eyes(9, 'W')
+        blink && mood != Mood.HAPPY -> eyes(9, 'Y')
+        mood == Mood.HAPPY -> { eyes(7, 'W'); for (x in listOf(4, 7, 10, 13)) put(x, 8, 'W') }
+        mood == Mood.THINKING -> { val side = if (beat % 4 < 2) 1 else -1; eyes(7, 'W', side); eyes(8, 'Y', side) }
+        mood == Mood.LISTENING -> { eyes(7, 'W'); eyes(8, 'W'); eyes(9, 'W') }
+        mood == Mood.SAD || mood == Mood.HOT -> { eyes(8, 'W'); eyes(9, 'Y') }
+        else -> { eyes(7, 'W'); eyes(8, 'W'); eyes(9, 'Y') }
+    }
+    when (mood) {
+        Mood.SPEAKING -> when (mouth) {
+            0 -> { put(8, 10, 'F'); put(9, 10, 'F') }
+            1 -> for (x in 7..10) put(x, 10, 'F')
+            2 -> { for (x in 7..10) put(x, 10, 'F'); put(8, 9, 'F'); put(9, 9, 'F') }
+            else -> for (x in 7..10) { put(x, 9, 'F'); put(x, 10, 'F') }
+        }
+        Mood.HAPPY -> { put(7, 9, 'F'); put(10, 9, 'F'); put(8, 10, 'F'); put(9, 10, 'F') }
+        Mood.SAD -> { put(8, 10, 'P'); put(9, 10, 'P') }
+        Mood.HOT -> { put(if (beat % 2 == 0) 14 else 15, 4, 'C'); put(15, 5, 'C'); for (x in 7..10) put(x, 10, 'F') }
+        else -> {}
+    }
+    val lamp = when (mood) {
+        Mood.LISTENING -> 'L'
+        Mood.THINKING -> if (beat % 2 == 0) 'C' else 'P'
+        Mood.SAD, Mood.HOT -> 'R'
+        Mood.SLEEPY -> 'V'
+        else -> null
+    }
+    if (lamp != null) { put(8, 0, lamp); put(9, 0, lamp); put(7, 1, lamp); put(10, 1, lamp) }
+    if (mood == Mood.SLEEPY && beat % 2 == 0) { for (x in 14..16) { put(x, 0, 'C'); put(x, 2, 'C') }; put(15, 1, 'C') }
+    return grid.map { it.concatToString() }
+}
+
+/** [mouth] est lu à chaque image pendant que Minot parle : la bouche suit la voix. */
+@Composable
+fun Mascot(modifier: Modifier = Modifier, mood: Mood = Mood.IDLE, mouth: () -> Float = { 0f }) {
     val motion = Motion.current
+    var blink by remember { mutableStateOf(false) }
+    var beat by remember { mutableIntStateOf(0) }
+    var open by remember { mutableIntStateOf(0) }
+    val level by rememberUpdatedState(mouth)
+    if (motion) {
+        LaunchedEffect(Unit) { while (true) { delay(Random.nextLong(2400, 5200)); blink = true; delay(140); blink = false } }
+        LaunchedEffect(mood) { beat = 0; while (true) { delay(480); beat++ } }
+        LaunchedEffect(mood) {
+            open = 0
+            while (mood == Mood.SPEAKING) withFrameMillis {
+                val value = level()
+                open = if (value < .08f) 0 else if (value < .3f) 1 else if (value < .6f) 2 else 3
+            }
+        }
+    }
     val dy = if (motion) rememberInfiniteTransition(label = "Minot").animateFloat(
-        -3f, 3f, infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flotte"
+        -3f, 3f, infiniteRepeatable(tween(when (mood) { Mood.HAPPY -> 420; Mood.SLEEPY -> 3200; Mood.THINKING -> 1100; else -> 1900 },
+            easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flotte"
     ) else null
-    Pixel(Sprite.MINOT, modifier.graphicsLayer { translationY = (dy?.value ?: 0f) * density }, alive = true)
+    val rows = remember(mood, blink, open, beat) { face(mood, blink, open, beat) }
+    Canvas(modifier.graphicsLayer { translationY = (dy?.value ?: 0f) * density }) { paint(rows) }
 }
 
 private class Grid(val scope: DrawScope, val w: Int, val h: Int) {
@@ -197,3 +257,22 @@ fun Calanques(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Les mêmes dessins hors de Compose, pour le widget et les raccourcis. */
+internal fun rowsBitmap(rows: List<String>, side: Int, background: Int = 0, margin: Int = 0): android.graphics.Bitmap {
+    val bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    if (background != 0) canvas.drawColor(background)
+    val scale = ((side - margin * 2) / maxOf(rows.first().length, rows.size)).coerceAtLeast(1)
+    val left = (side - rows.first().length * scale) / 2
+    val top = (side - rows.size * scale) / 2
+    val paint = android.graphics.Paint()
+    rows.forEachIndexed { y, row -> row.forEachIndexed { x, key ->
+        pixels[key]?.let {
+            paint.color = it.toArgb()
+            canvas.drawRect((left + x*scale).toFloat(), (top + y*scale).toFloat(), (left + (x+1)*scale).toFloat(), (top + (y+1)*scale).toFloat(), paint)
+        }
+    } }
+    return bitmap
+}
+internal fun spriteBitmap(sprite: Sprite, side: Int, background: Int) = rowsBitmap(sprite.rows, side, background, side / 4)

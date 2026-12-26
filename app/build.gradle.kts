@@ -15,8 +15,8 @@ android {
         applicationId = "fr.minot"
         minSdk = 24
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -61,8 +61,20 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // Le DSP charge son code depuis un fichier : les bibliothèques doivent être extraites à l’installation.
+            useLegacyPackaging = true
+            // Uniquement les NPU des Snapdragon 8 Elite (V79) et 8 Elite Gen 5 (V81), sans les compilateurs.
+            excludes += listOf(
+                "**/libQnnHtpPrepare.so", "**/libQnnDsp*.so", "**/libQnnGpu*.so", "**/libQnnLpai*.so",
+                "**/libLiteRtCompilerPlugin*.so",
+            ) + listOf("V65", "V66", "V68", "V69", "V73", "V75", "V85").map { "**/libQnnHtp$it*.so" }
+            keepDebugSymbols += "**/libQnnHtp*Skel.so"
         }
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 
     externalNativeBuild {
@@ -89,6 +101,19 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.coroutines.android)
     implementation(libs.litertlm.android)
+    implementation(libs.npu.qualcomm)
+    implementation(libs.qnn.runtime)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.mlkit.text)
+    implementation(libs.pdfbox)
     debugImplementation(libs.compose.ui.tooling)
+    debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
 }

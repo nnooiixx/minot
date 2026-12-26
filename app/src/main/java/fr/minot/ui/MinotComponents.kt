@@ -1,5 +1,6 @@
 package fr.minot.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -35,7 +36,8 @@ internal fun formatBytes(bytes: Long): String = when {
 enum class Glyph {
     MENU, NEW, PLUS, BACK, DOWN, NEXT, CLOSE, MIC, SEND, STOP,
     PAUSE, CHECK, SEARCH, COPY, TRASH, DOWNLOAD, ARROW, MODELS,
-    SETTINGS, REFRESH, LOCK, DEVICE, EDIT
+    SETTINGS, REFRESH, LOCK, DEVICE, EDIT,
+    CAMERA, IMAGE, FILE, CALL, HANGUP, BRAIN, MUTE, GAUGE, TURN
 }
 
 @Composable
@@ -51,6 +53,15 @@ fun Mark(glyph: Glyph, tint: Color = colors.onSurface, size: Dp = 22.dp) {
             Glyph.DOWN -> for(i in 0..3){r(2+i,4+i,2);r(8-i,4+i,2)}
             Glyph.NEXT -> for(i in 0..3){r(4+i,2+i,2,2);r(4+i,8-i,2,2)}
             Glyph.SEND -> {r(5,1,2,10); for(i in 0..3){r(4-i,2+i,2);r(6+i,2+i,2)}}
+            Glyph.CAMERA -> {r(4,1,4,2);r(1,3,10);r(1,10,10);r(1,3,1,8);r(10,3,1,8);r(5,5,2);r(4,6,1,2);r(7,6,1,2);r(5,8,2)}
+            Glyph.IMAGE -> {r(1,1,10);r(1,10,10);r(1,1,1,10);r(10,1,1,10);r(7,3,2,2);r(4,5);r(3,6,3);r(2,7,8,3)}
+            Glyph.FILE -> {r(2,1,5);r(2,1,1,10);r(2,10,8);r(9,4,1,7);r(7,1,1,3);r(8,3,2);r(4,6,4);r(4,8,4)}
+            Glyph.CALL -> {r(1,4,1,4);r(3,2,1,8);r(5,4,1,4);r(7,1,1,10);r(9,3,1,6);r(11,5,1,2)}
+            Glyph.HANGUP -> {r(3,4,6,2);r(1,5,3,2);r(8,5,3,2);r(0,6,3,2);r(9,6,3,2)}
+            Glyph.BRAIN -> {r(3,1,2);r(7,1,2);r(2,2,8,8);r(1,4,10,4);r(4,10,4)}
+            Glyph.MUTE -> {r(5,1,2,6);r(4,2,4,4);r(4,8,4);r(5,9,2,2);for(i in 1..10)r(i,i,2)}
+            Glyph.GAUGE -> {r(3,2,6);r(1,4,1,5);r(2,3);r(9,3);r(10,4,1,5);r(5,7,2,2);r(7,5,1,2);r(8,4);r(2,9,8)}
+            Glyph.TURN -> {r(2,3,7);r(1,4,1,4);r(8,1,1,5);r(9,2,1,3);r(3,9,7);r(10,5,1,4);r(3,7,1,5);r(2,8,1,3)}
             Glyph.PLUS -> {r(5,1,2,10);r(1,5,10,2)}
             Glyph.CLOSE -> for(i in 2..9) { r(i,i,1,2); r(11-i,i,1,2) }
             Glyph.SEARCH -> {r(3,1,4); r(3,8,4); r(1,3,1,4);r(8,3,1,4)
@@ -130,4 +141,32 @@ fun Decision(title:String, message:String, verb:String, close:()->Unit, action:(
         title={Text(title,style=fonts.headlineSmall)},text={Text(message,style=fonts.bodyMedium)},
         confirmButton={TextButton(onClick=action){Text(verb,color=colors.error)}},
         dismissButton={TextButton(onClick=close){Text("Annuler")}})
+}
+
+@Composable
+fun OptionRow(glyph: Glyph,label:String,detail:String?=null,click:()->Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick=click)
+        .heightIn(min=56.dp).padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+        Mark(glyph,colors.onSurface,20.dp)
+        Column(Modifier.weight(1f).padding(horizontal=16.dp)) {
+            Text(label,style=fonts.titleMedium)
+            if(detail!=null)Text(detail,style=fonts.bodySmall,color=colors.onSurfaceVariant)
+        }
+        Mark(Glyph.NEXT,colors.onSurfaceVariant,18.dp)
+    }
+}
+
+@Composable
+fun Choices(labels:List<String>,index:Int,choose:(Int)->Unit) {
+    val touch=rememberTouch()
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(4.dp)) {
+        labels.forEachIndexed { i,name ->
+            val fill by animateColorAsState(if(i==index) colors.surface else colors.surfaceVariant,
+                tween(if(Motion.current) 160 else 0),label="choix")
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(fill)
+                .clickable{touch.tick();choose(i)}.heightIn(min=44.dp).padding(4.dp),contentAlignment=Alignment.Center) {
+                Text(name,style=fonts.titleSmall,color=if(i==index) colors.onSurface else colors.onSurfaceVariant)
+            }
+        }
+    }
 }

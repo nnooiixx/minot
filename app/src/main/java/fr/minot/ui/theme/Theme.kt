@@ -36,6 +36,13 @@ private val night = darkColorScheme(
     secondary = Color(0xFF7FDEB5), error = Color(0xFFFF9885)
 )
 
+/** Noir absolu : un pixel AMOLED noir est éteint. */
+private val amoled = night.copy(
+    background = Color.Black, surface = Color.Black, surfaceContainer = Color(0xFF0B0B0C),
+    surfaceContainerHigh = Color(0xFF101012), surfaceContainerLow = Color.Black, surfaceContainerLowest = Color.Black,
+    surfaceContainerHighest = Color(0xFF161618), surfaceVariant = Color(0xFF17171A), outlineVariant = Color(0xFF2A292D),
+)
+
 private fun font(size: Int, line: Int, weight: Int, spacing: Float = 0f) = TextStyle(
     fontFamily = FontFamily.SansSerif, fontWeight = FontWeight(weight),
     fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp,
@@ -56,10 +63,10 @@ private val type = Typography(
     labelSmall = font(11, 16, 600, .35f)
 )
 @Composable
-fun MinotTheme(dark: Boolean = isSystemInDarkTheme(), motion: Boolean = true, content: @Composable () -> Unit) {
+fun MinotTheme(dark: Boolean = isSystemInDarkTheme(), motion: Boolean = true, black: Boolean = false, content: @Composable () -> Unit) {
     CompositionLocalProvider(Night provides dark, Motion provides motion) {
         MaterialTheme(
-            colorScheme = if (dark) night else day, typography = type,
+            colorScheme = if (dark && black) amoled else if (dark) night else day, typography = type,
             shapes = Shapes(RoundedCornerShape(8.dp), RoundedCornerShape(12.dp),
                 RoundedCornerShape(18.dp), RoundedCornerShape(24.dp), RoundedCornerShape(30.dp)),
             content = content

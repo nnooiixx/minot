@@ -8,6 +8,7 @@ import java.io.File
 class ModelManager(context: Context) {
     private val directory = File(context.filesDir, "models").apply { mkdirs() }
     private val preferences = context.getSharedPreferences("minot_model_selection", Context.MODE_PRIVATE)
+    private val verified = context.getSharedPreferences("minot_model_checks", Context.MODE_PRIVATE)
     private val catalog = ModelCatalogRepository(context)
 
     val modelsState: StateFlow<List<AiModel>> = catalog.models
@@ -48,9 +49,15 @@ class ModelManager(context: Context) {
         if (!isDownloaded(model)) {
             return false
         }
-        return runCatching {
+        // Relire plusieurs gigaoctets à chaque chargement coûte des secondes : le résultat vaut tant que le fichier ne change pas.
+        val stamp = "${model.sha256}:${file.length()}:${file.lastModified()}"
+        val key = "verified_${model.id}"
+        if (verified.getString(key, null) == stamp) return true
+        val valid = runCatching {
             file.sha256().equals(model.sha256, ignoreCase = true)
         }.getOrDefault(false)
+        verified.edit { if (valid) putString(key, stamp) else remove(key) }
+        return valid
     }
 
     fun isSelected(model: AiModel): Boolean = selectedModel(model.role, defaultId(model.role)).id == model.id

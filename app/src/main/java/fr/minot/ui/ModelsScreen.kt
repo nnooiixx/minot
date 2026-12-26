@@ -30,6 +30,8 @@ internal fun AiModel.picture() = when {
     else -> Sprite.STAR
 }
 internal fun AiModel.headline() = when {
+    soc!=null -> "NPU"
+    vision -> "Voit les images"
     experimental -> "Expérimental"
     id=="qwen-06b" || id=="whisper-tiny" -> "Pour débuter"
     role==ModelRole.TRANSCRIPTION -> "Dictée"
@@ -49,6 +51,7 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
             val matches=when(tab) {
                 0 -> model.role==ModelRole.CONVERSATION
                 1 -> model.role==ModelRole.TRANSCRIPTION
+                3 -> model.vision
                 else -> it.downloaded || it.downloading || it.downloadedBytes>0
             }
             matches && (model.name+" "+model.repoId).contains(query.trim(),ignoreCase=true)
@@ -63,7 +66,7 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
             } else Action(Glyph.REFRESH,"Actualiser le catalogue"){vm.refreshCatalog(true)}
         }
         Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Choices(listOf("Chat","Dictée","Installés"),tab){query="";switch(it)}
+            Choices(listOf("Chat","Dictée","Installés","Vision"),tab){query="";switch(it)}
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
                 .border(1.dp,colors.outlineVariant,MaterialTheme.shapes.medium)
                 .heightIn(min=50.dp).padding(start=16.dp,end=4.dp), verticalAlignment=Alignment.CenterVertically) {
@@ -151,6 +154,9 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
                     Text(m.name,style=fonts.headlineSmall)
                 }
             }
+            if(m.soc!=null)Text("Compilé pour le NPU de ta puce ("+m.soc+"). Mémoire de conversation plus courte.",style=fonts.bodyMedium,color=colors.secondary)
+            if(m.vision)Text("Comprend les photos et les captures d’écran.",style=fonts.bodyMedium,color=colors.secondary)
+            if(m.gated)Text("Licence à accepter sur huggingface.co, puis jeton à ajouter dans Réglages.",style=fonts.bodyMedium,color=colors.primary)
             Text(if(isVoice)"Transforme ta voix en texte sur ce téléphone. Tu peux relire le message avant de l’envoyer."
                 else if(m.experimental)"Ce modèle communautaire peut être lent ou incompatible avec certains téléphones."
                 else "Une fois téléchargé, ce modèle te permet de discuter sans connexion.",

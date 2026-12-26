@@ -26,10 +26,10 @@ data class CatalogRefreshResult(
     val error: String? = null,
 )
 
-class ModelCatalogRepository(context: Context) {
+class ModelCatalogRepository(context: Context, private val soc: String? = deviceSoc()) {
     private val preferences = context.getSharedPreferences("minot_model_catalog", Context.MODE_PRIVATE)
-    private val mutableModels = MutableStateFlow(loadCachedModels().ifEmpty { MinotModelCatalog.seed })
-    private var lastRefresh = preferences.getLong(KEY_UPDATED_AT, 0L)
+    private val mutableModels = MutableStateFlow(loadCachedModels().ifEmpty { MinotModelCatalog.seed }.usable())
+    private var lastRefresh = preferences.getLong(KEY_UPDATED_AT, 0L).takeIf { preferences.contains(KEY_CACHE) } ?: 0L
 
     val models: StateFlow<List<AiModel>> = mutableModels.asStateFlow()
 
@@ -73,7 +73,7 @@ class ModelCatalogRepository(context: Context) {
                 .groupBy { "${it.role.name}:${it.sha256}" }
                 .map { (_, models) -> models.firstOrNull { it.id in seedIds } ?: models.first() }
                 .sortedWith(compareBy({ it.role.name }, { it.name.lowercase(Locale.FRANCE) }))
-            mutableModels.value = merged
+            mutableModels.value = merged.usable()
             cacheModels(merged)
             lastRefresh = now
             preferences.edit { putLong(KEY_UPDATED_AT, now) }
@@ -84,6 +84,9 @@ class ModelCatalogRepository(context: Context) {
             error = if (failures.isEmpty()) null else "Certaines sources Hugging Face n’ont pas répondu",
         )
     }
+
+    /** Les paquets NPU ne sont proposés que sur la puce pour laquelle ils ont été compilés. */
+    private fun List<AiModel>.usable() = filter { it.soc == null || it.soc == soc }
 
     private fun fetchDiscoveredRepositories(): List<String> {
         val response = fetchText(AUTHOR_MODELS_URL) ?: return emptyList()
@@ -119,7 +122,10 @@ class ModelCatalogRepository(context: Context) {
         val files = repository.objectList("siblings")
         return files.mapNotNull { file ->
             val fileName = file.optString("rfilename")
-            if (!isCompatibleFile(fileName, role)) {
+            val seed = MinotModelCatalog.seed.firstOrNull {
+                it.repoId == repoId && it.fileName == fileName
+            }
+            if (seed == null && !isCompatibleFile(fileName, role)) {
                 return@mapNotNull null
             }
             val lfs = file.optJSONObject("lfs")
@@ -128,9 +134,6 @@ class ModelCatalogRepository(context: Context) {
                 ?: return@mapNotNull null
             val sha256 = lfs?.optString("sha256")?.takeIf { it.length == 64 }
                 ?: return@mapNotNull null
-            val seed = MinotModelCatalog.seed.firstOrNull {
-                it.repoId == repoId && it.fileName == fileName
-            }
             val url = "https://huggingface.co/${repoId.encodePath()}/resolve/main/${fileName.encodePath()}"
             seed?.copy(sizeBytes = size, sha256 = sha256, url = url) ?: AiModel(
                 id = dynamicId(repoId, fileName),
@@ -145,12 +148,13 @@ class ModelCatalogRepository(context: Context) {
                     "Variante LiteRT-LM communautaire détectée automatiquement. Compatibilité à valider sur votre appareil."
                 },
                 role = role,
-                format = if (role == ModelRole.TRANSCRIPTION) "GGML · Whisper.cpp" else "LiteRT-LM · CPU",
+                format = if (role == ModelRole.TRANSCRIPTION) "GGML · Whisper.cpp" else "LiteRT-LM · GPU / CPU",
                 source = repoId,
                 badge = "COMMUNAUTÉ",
                 repoId = repoId,
                 recommendedRamBytes = estimatedRam(role, size),
                 experimental = role == ModelRole.CONVERSATION,
+                gated = repository.has("gated") && repository.opt("gated") != false,
             )
         }.distinctBy { it.sha256 }
     }
@@ -199,7 +203,10 @@ class ModelCatalogRepository(context: Context) {
                     .put("badge", model.badge)
                     .put("repoId", model.repoId)
                     .put("recommendedRamBytes", model.recommendedRamBytes)
-                    .put("experimental", model.experimental),
+                    .put("experimental", model.experimental)
+                    .put("soc", model.soc)
+                    .put("vision", model.vision)
+                    .put("gated", model.gated),
             )
         }
         preferences.edit { putString(KEY_CACHE, array.toString()) }
@@ -226,6 +233,9 @@ class ModelCatalogRepository(context: Context) {
                     repoId = item.optString("repoId"),
                     recommendedRamBytes = item.optLong("recommendedRamBytes"),
                     experimental = item.optBoolean("experimental"),
+                    soc = item.nullableString("soc"),
+                    vision = item.optBoolean("vision"),
+                    gated = item.optBoolean("gated"),
                 )
                 model.takeIf {
                     it.id.isNotBlank() && it.fileName.isNotBlank() &&
@@ -269,7 +279,7 @@ class ModelCatalogRepository(context: Context) {
     }
 
     companion object {
-        private const val KEY_CACHE = "models_json"
+        private const val KEY_CACHE = "models_json_2"
         private const val KEY_UPDATED_AT = "updated_at"
         private const val REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1_000L
         private const val MAX_REPOSITORIES = 24

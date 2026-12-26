@@ -33,7 +33,33 @@ data class ModelDownloadProgress(
         }
 }
 
-class ModelDownloader {
+private class IntegrityException(message: String) : IOException(message)
+
+/** Le jeton n’est transmis qu’à Hugging Face, jamais au serveur de fichiers vers lequel il redirige. */
+internal fun mayReceiveToken(url: URL) = url.protocol == "https" && url.host == "huggingface.co" && url.port in setOf(-1, 443)
+
+class ModelDownloader(private val token: () -> String? = { null }) {
+    private fun open(address: String, offset: Long): HttpURLConnection {
+        var url = URL(address)
+        repeat(6) {
+            val connection = url.openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 60_000
+            connection.useCaches = false
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
+            if (mayReceiveToken(url)) token()?.takeIf { it.isNotBlank() }?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+            if (connection.responseCode !in setOf(301, 302, 303, 307, 308)) return connection
+            val next = connection.getHeaderField("Location")
+            connection.disconnect()
+            val target = URL(url, next ?: throw IOException("Redirection invalide"))
+            if (url.protocol == "https" && target.protocol != "https") throw IOException("Redirection refusée")
+            url = target
+        }
+        throw IOException("Trop de redirections")
+    }
+
     suspend fun download(
         model: AiModel,
         destination: File,
@@ -62,17 +88,12 @@ class ModelDownloader {
         if (offset == 0L) {
             partial.delete()
         }
-        val connection = URL(model.url).openConnection() as HttpURLConnection
-        connection.instanceFollowRedirects = true
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 60_000
-        connection.useCaches = false
-        connection.setRequestProperty("Accept-Encoding", "identity")
+        val connection = open(model.url, offset)
         try {
-            if (offset > 0L) {
-                connection.setRequestProperty("Range", "bytes=$offset-")
-            }
             val status = connection.responseCode
+            if (model.gated && status in setOf(401, 403)) {
+                throw IOException("Accepte la licence de ce modèle sur huggingface.co, puis ajoute ton jeton dans Réglages.")
+            }
             if (status !in 200..299) {
                 throw IOException("Téléchargement refusé : HTTP $status")
             }
@@ -118,11 +139,11 @@ class ModelDownloader {
                 }
             }
             if (downloaded != model.sizeBytes) {
-                throw IOException("Taille incomplète : $downloaded/${model.sizeBytes}")
+                throw IOException("Connexion interrompue. Reprends le téléchargement.")
             }
             val actual = digest.digest().toHex()
             if (!actual.equals(model.sha256, ignoreCase = true)) {
-                throw IOException("Empreinte SHA-256 invalide")
+                throw IntegrityException("Empreinte SHA-256 invalide")
             }
             if (destination.exists() && !destination.delete()) {
                 throw IOException("Impossible de remplacer l’ancien modèle")
@@ -134,7 +155,7 @@ class ModelDownloader {
             onProgress(ModelDownloadProgress(model.sizeBytes, model.sizeBytes))
         } catch (error: CancellationException) {
             throw error
-        } catch (error: Throwable) {
+        } catch (error: IntegrityException) {
             partial.delete()
             throw error
         } finally {

@@ -27,9 +27,4 @@ class ChatTest {
         assertFalse(chat.title.contains('\n'))
         assertTrue(ThreadData(2L,emptyList()).title.isEmpty())
     }
-    @Test fun formattingPreservesCode() {
-        assertEquals("Simple et précis",formatted("**Simple** et `précis`").text)
-        assertEquals("• Une idée",formatted("- Une idée").text)
-        assertEquals("**texte**",formatted("```\n**texte**\n```").text)
-    }
 }

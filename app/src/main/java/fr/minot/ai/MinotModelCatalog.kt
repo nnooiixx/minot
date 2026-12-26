@@ -57,7 +57,7 @@ object MinotModelCatalog {
         chat(
             "gemma-270m", "Gemma 3 270M", "gemma-3-270m-it", "gemma3-270m-it-q8.litertlm",
             304_005_120L, "757e9119fa5bd667a2774fb470ac4afcd3190a21c677f8e69a5d6bc908abdd63",
-            "ULTRA LÉGER",
+            "ULTRA LÉGER", gated = true,
         ),
         chat(
             "qwen-06b-dynamic", "Qwen3 0.6B Dynamic", "Qwen3-0.6B", "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
@@ -72,7 +72,7 @@ object MinotModelCatalog {
         chat(
             "gemma-1b", "Gemma 3 1B", "Gemma3-1B-IT", "gemma3-1b-it-int4.litertlm",
             584_417_280L, "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be",
-            "ÉQUILIBRÉ",
+            "ÉQUILIBRÉ", gated = true,
         ),
         chat(
             "qwen-15b", "Qwen2.5 1.5B", "Qwen2.5-1.5B-Instruct",
@@ -109,7 +109,7 @@ object MinotModelCatalog {
         chat(
             "gemma4-e2b", "Gemma 4 E2B", "gemma-4-E2B-it-litert-lm", "gemma-4-E2B-it.litertlm",
             2_481_831_936L, "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
-            "GEMMA 4", experimental = true,
+            "GEMMA 4", experimental = true, vision = true,
         ),
         chat(
             "qwen35-4b", "Qwen3.5 4B", "Qwen3.5-4B", "Qwen3.5-4B_mixed_int4.litertlm",
@@ -119,13 +119,53 @@ object MinotModelCatalog {
         chat(
             "gemma4-e4b", "Gemma 4 E4B", "gemma-4-E4B-it-litert-lm", "gemma-4-E4B-it.litertlm",
             3_486_040_064L, "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d",
-            "TRÈS LOURD", experimental = true,
+            "TRÈS LOURD", experimental = true, vision = true,
         ),
         chat(
             "phi4-mini", "Phi-4 Mini", "Phi-4-mini-instruct",
             "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
             3_910_090_752L, "7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02",
             "TRÈS LOURD", experimental = true,
+        ),
+        chat(
+            "qwen35-2b-vl", "Qwen3.5 2B Vision", "Qwen3.5-2B", "Qwen3.5-2B-VL_int8.litertlm",
+            3_152_429_056L, "90ece8de37537b757ef21075a7d17c14bc11ac29793dada058a5be7c3fe03ccc",
+            "VISION", experimental = true, vision = true,
+        ),
+        chat(
+            "fastvlm-05b", "FastVLM 0.5B", "FastVLM-0.5B", "FastVLM-0.5B.litertlm",
+            1_156_342_768L, "ccba1e8bfa0bab78345f5d009fdffd20bd8c907cf39b4bc632e391b0a96f3b18",
+            "VISION", experimental = true, vision = true,
+        ),
+        chat(
+            "fastvlm-05b-sm8750", "FastVLM 0.5B · NPU", "FastVLM-0.5B", "FastVLM-0.5B.qualcomm.sm8750.litertlm",
+            943_226_880L, "bb3625f0d887927b01a6f8a3444580514b6165e09a8eb1af276cc14ed22d783e",
+            "NPU", experimental = true, vision = true, soc = "SM8750",
+        ),
+        chat(
+            "fastvlm-05b-sm8850", "FastVLM 0.5B · NPU", "FastVLM-0.5B", "FastVLM-0.5B.qualcomm.sm8850.litertlm",
+            942_374_912L, "0eb6860d5c3800dc02c86515a54387f0d8289e5096db291ff6e4a993e312b482",
+            "NPU", experimental = true, vision = true, soc = "SM8850",
+        ),
+        chat(
+            "gemma-1b-sm8750", "Gemma 3 1B · NPU", "Gemma3-1B-IT", "Gemma3-1B-IT_q4_ekv1280_sm8750.litertlm",
+            689_291_264L, "1904ceff9591e7a140df3a672c800e8e7bee8337526484b00f69ccef4fa2d60a",
+            "NPU", experimental = true, soc = "SM8750", gated = true,
+        ),
+        chat(
+            "gemma-1b-sm8850", "Gemma 3 1B · NPU", "Gemma3-1B-IT", "Gemma3-1B-IT_q4_ekv1280_sm8850.litertlm",
+            693_747_712L, "fda5dca0e8c1c6f65ca5625c326ff79920c7eb82625a0c6515ae4f5711957b1f",
+            "NPU", experimental = true, soc = "SM8850", gated = true,
+        ),
+        chat(
+            "gemma-270m-sm8750", "Gemma 3 270M · NPU", "gemma-3-270m-it", "gemma3-270m-it-q8.qualcomm.sm8750.litertlm",
+            461_340_672L, "bfbb6c28112aa4bc8d954fb68c6587fab0cbc228c5e15cae4990eeecf1b652e3",
+            "NPU", experimental = true, soc = "SM8750", gated = true,
+        ),
+        chat(
+            "gemma-270m-sm8850", "Gemma 3 270M · NPU", "gemma-3-270m-it", "gemma3-270m-it-q8.qualcomm.sm8850.litertlm",
+            463_011_840L, "b032a3052dcff6d1b7a45325f5198fb775b97c7e064d97552ddb95712758ab2b",
+            "NPU", experimental = true, soc = "SM8850", gated = true,
         ),
     )
 
@@ -166,6 +206,9 @@ object MinotModelCatalog {
         sha256: String,
         badge: String? = null,
         experimental: Boolean = false,
+        vision: Boolean = false,
+        soc: String? = null,
+        gated: Boolean = false,
     ) = AiModel(
         id = id,
         name = name,
@@ -175,11 +218,14 @@ object MinotModelCatalog {
         sha256 = sha256,
         description = "Modèle de conversation LiteRT-LM à exécuter localement. Les variantes récentes peuvent demander beaucoup de mémoire.",
         role = ModelRole.CONVERSATION,
-        format = "LiteRT-LM · CPU",
+        format = if (soc == null) "LiteRT-LM · GPU / CPU" else "LiteRT-LM · NPU $soc",
         source = "$LITERT_AUTHOR/$repo",
         badge = badge,
         repoId = "$LITERT_AUTHOR/$repo",
         recommendedRamBytes = (size * 2L).coerceAtLeast(2_147_483_648L),
         experimental = experimental,
+        vision = vision,
+        soc = soc,
+        gated = gated,
     )
 }

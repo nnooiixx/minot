@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import fr.minot.MinotApplication
 import fr.minot.ai.AiModel
 import fr.minot.ai.ModelDownloader
+import fr.minot.memory.Secrets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,8 +36,9 @@ data class CatalogUiState(
 )
 
 class ModelsViewModel(application: Application) : AndroidViewModel(application) {
-    private val manager = (application as MinotApplication).modelManager
-    private val downloader = ModelDownloader()
+    private val app = application as MinotApplication
+    private val manager = app.modelManager
+    private val downloader = ModelDownloader { app.secrets.get(Secrets.HUGGING_FACE) }
     private val downloadJobs = mutableMapOf<String, Job>()
     private var catalogJob: Job? = null
     private val mutableStates = MutableStateFlow<Map<String, ModelUiState>>(emptyMap())

@@ -1,0 +1,134 @@
+package fr.minot.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.minot.MinotApplication
+import fr.minot.ai.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.json.JSONObject
+import java.util.Locale
+
+data class BenchState(val running: Accelerator? = null, val results: List<BenchResult> = emptyList(), val preferred: Accelerator? = null, val note: String? = null)
+
+/** Le moteur le plus agréable : la vitesse de lecture compte quatre fois moins que celle de l’écriture. */
+internal fun fastest(results: List<BenchResult>): Accelerator? = results.filter { it.error == null && it.decode > 0 && it.prefill > 0 }
+    .minByOrNull { 400 / it.prefill + 100 / it.decode }?.accelerator
+
+class BenchViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as MinotApplication
+    private val saved = app.getSharedPreferences("minot_bench", Context.MODE_PRIVATE)
+    private val mutable = MutableStateFlow(BenchState(preferred = app.accelerators.preferred))
+    val state = mutable.asStateFlow()
+    private var job: Job? = null
+
+    fun show(model: AiModel) {
+        if (job?.isActive == true) return
+        val results = Accelerator.entries.mapNotNull { a ->
+            saved.getString("${model.id}:${a.name}", null)?.let { raw -> runCatching {
+                JSONObject(raw).run { BenchResult(a, getDouble("prefill"), getDouble("decode"), getDouble("first"), getDouble("load")) }
+            }.getOrNull() }
+        }
+        mutable.update { it.copy(results = results, note = null) }
+    }
+    fun prefer(accelerator: Accelerator?) {
+        app.accelerators.preferred = accelerator
+        app.accelerators.unblockAll()
+        mutable.update { it.copy(preferred = accelerator) }
+        app.scope.launch { app.engine.release() }
+    }
+    fun run(model: AiModel) {
+        if (job?.isActive == true) return
+        val pace = app.care.pace
+        if (!pace.allowed || app.care.vitals.value.thermal >= 2) { mutable.update { it.copy(note = "Laisse d’abord refroidir le téléphone pour une mesure fiable.") }; return }
+        job = viewModelScope.launch {
+            mutable.update { it.copy(results = emptyList(), note = null) }
+            try {
+                for (accelerator in withContext(Dispatchers.IO) { app.engine.candidates(model) }) {
+                    mutable.update { it.copy(running = accelerator) }
+                    val result = app.engine.bench(model, accelerator)
+                    if (result.error == null) saved.edit { putString("${model.id}:${accelerator.name}", JSONObject().put("prefill", result.prefill).put("decode", result.decode)
+                        .put("first", result.firstToken).put("load", result.load).toString()) }
+                    mutable.update { it.copy(results = it.results + result) }
+                }
+                fastest(mutable.value.results)?.let { app.accelerators.rememberFastest(model.id, it) }
+            } finally { mutable.update { it.copy(running = null) } }
+        }
+    }
+    fun stop() { job?.cancel() }
+}
+
+@Composable
+fun BenchPage(model: AiModel?, busy: Boolean, back: () -> Unit) {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as MinotApplication
+    val vm: BenchViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val vitals by app.care.vitals.collectAsStateWithLifecycle()
+    val options by app.settings.options.collectAsStateWithLifecycle()
+    LaunchedEffect(model?.id) { model?.let(vm::show) }
+    DisposableEffect(Unit) { onDispose { vm.stop() } }
+    Column {
+        Bar("Performances", back)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Caption("Moteur de calcul")
+            val choices = listOf(null, Accelerator.GPU, Accelerator.CPU)
+            Choices(listOf("Auto", "GPU", "CPU"), choices.indexOf(state.preferred).coerceAtLeast(0)) { if (!busy && state.running == null) vm.prefer(choices[it]) }
+            Text("Auto essaie le GPU puis revient au CPU en cas de problème. Le NPU sert uniquement aux modèles marqués NPU, proposés si ta puce est compatible.",
+                style = fonts.bodySmall, color = colors.onSurfaceVariant)
+            Fact("Puce", deviceSoc() ?: "Non communiquée")
+            Fact("Température", when (vitals.thermal) { 0 -> "Normale"; 1 -> "Tiède"; 2 -> "Élevée"; 3 -> "Très élevée"; else -> "Critique" })
+            Fact("Batterie", "${vitals.battery} %" + (if (vitals.charging) " · en charge" else "") + if (vitals.saver) " · économie d’énergie" else "")
+            Toggle("Préparer le modèle à l’avance", "Au lancement, sauf si la batterie est faible ou le téléphone chaud", options.preload) { on -> app.settings.update { it.copy(preload = on) } }
+            HorizontalDivider(color = colors.outlineVariant)
+            Caption("Test sur ce téléphone")
+            Text(model?.let { "Mesure la vitesse de ${it.name} avec chaque moteur. Compte une à trois minutes." } ?: "Télécharge un modèle de conversation pour lancer le test.", style = fonts.bodyMedium)
+            state.results.forEach { result -> ResultCard(result, state.results.count { it.error == null } > 1 && fastest(state.results) == result.accelerator) }
+            state.running?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Mascot(Modifier.size(44.dp), Mood.THINKING); Text("Mesure du ${it.label}…", style = fonts.titleMedium)
+                }
+            }
+            state.note?.let { Text(it, style = fonts.bodyMedium, color = colors.error) }
+            if (state.running == null) Primary("Lancer le test", Glyph.GAUGE, model != null && !busy) { model?.let(vm::run) }
+            else Primary("Arrêter après cette mesure", Glyph.STOP) { vm.stop() }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Fact(key: String, value: String) = Row(Modifier.fillMaxWidth()) {
+    Text(key, Modifier.weight(1f), style = fonts.bodyMedium, color = colors.onSurfaceVariant); Text(value, style = fonts.titleSmall)
+}
+
+@Composable
+private fun ResultCard(result: BenchResult, best: Boolean) {
+    fun number(value: Double, digits: Int = 1) = String.format(Locale.FRANCE, "%.${digits}f", value)
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)
+        .border(1.dp, if (best) colors.secondary else colors.outlineVariant, MaterialTheme.shapes.medium).padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(result.accelerator.label, Modifier.weight(1f), style = fonts.titleLarge)
+            if (best) Caption("Le plus rapide", colors.secondary)
+        }
+        if (result.error != null) Text(result.error, style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+        else {
+            Fact("Lecture", number(result.prefill, 0) + " tok/s")
+            Fact("Génération", number(result.decode) + " tok/s")
+            Fact("Première réponse", number(result.firstToken, 2) + " s")
+            Fact("Chargement", number(result.load, 2) + " s")
+        }
+    }
+}
