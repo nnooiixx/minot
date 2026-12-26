@@ -48,3 +48,20 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 - [GitHub — Release assets et champ `digest`](https://docs.github.com/en/rest/releases/assets?apiVersion=2022-11-28)
 - [Android — Publish your app et installation depuis des sources inconnues](https://developer.android.com/studio/publish)
 - [Android — FileProvider](https://developer.android.com/training/secure-file-sharing/setup-sharing)
+
+## Publier une nouvelle version stable
+
+La branche `minot-web-050` sépare la compilation de la signature. La clé privée et son mot de passe restent en dehors du dépôt et des serveurs de compilation. Préserve deux sauvegardes sécurisées de la clé. Place le mot de passe dans un gestionnaire séparé. Le certificat public attendu est identifié par [son empreinte SHA-256](../distribution/certificate.sha256).
+
+1. Incrémente `versionCode` et `versionName` dans le module Android, puis change `distribution/version.txt` et `distribution/notes.md`. Pousse ces changements ensemble sur la branche. La préparation produit un fichier ZIP nommé `minot-production`, conservé un jour.
+2. Télécharge ce ZIP depuis l’exécution réussie et compare son SHA-256 à celui indiqué par GitHub. Vérifie que `revision.txt` correspond au commit attendu et que les empreintes des fichiers correspondent au journal. Extrais les fichiers en dehors du dépôt.
+3. Sur une machine de confiance avec Git, Bash, Java 17 ou supérieur, les outils Android 36.0.0 et `ANDROID_HOME`, exécute la commande suivante. Remplace les chemins par les chemins réels et fournis l’identifiant numérique de l’artefact. Le dernier argument est le chemin d’un fichier local contenant uniquement le mot de passe, sur une ligne.
+
+```bash
+bash distribution/sign.sh /dossier/extrait ID_ARTEFACT /coffre/minot.p12 /coffre/mot-de-passe.txt
+```
+
+4. Contrôle les deux fichiers générés. `distribution/signature.patch` contient uniquement la différence publique entre l’APK non signé et l’APK signé. `distribution/approved.json` indique l’artefact, le commit et les deux empreintes. Le commit de ces deux fichiers sur la branche autorise la publication.
+5. Le workflow de publication reconstitue l’APK signé, vérifie son empreinte et son certificat avec `apksigner`, puis crée la release stable sur le commit compilé. Il vérifie ensuite le canal de mise à jour et télécharge publiquement le fichier pour comparer son empreinte.
+
+En cas d’erreur après publication, vérifie d’abord la release existante. Ne réutilise pas un tag déjà publié pour un autre APK. Une correction nécessite une version et un code de version supérieurs.

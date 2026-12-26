@@ -1,0 +1,95 @@
+name: Minot • Publier une version Android signée
+on:
+  push:
+    branches: [minot-web-050]
+    paths: ["distribution/approved.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+concurrency: minot-stable
+
+jobs:
+  publish:
+    if: github.repository == 'nnooiixx/minot' && github.ref == 'refs/heads/minot-web-050'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Récupérer les informations de signature publiques
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Identifier la version, les tests et la compilation approuvés
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          proof=distribution/approved.json
+          version=$(cat distribution/version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          revision=$(jq -er '.revision' "$proof")
+          artifact=$(jq -er '.artifact' "$proof")
+          [[ "$revision" =~ ^[0-9a-f]{40}$ && "$artifact" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact" > metadata.json
+          jq -e --arg rev "$revision" '.workflow_run.head_sha==$rev and .workflow_run.head_branch=="minot-web-050" and .name=="minot-production" and (.expired==false)' metadata.json
+          run=$(jq -er '.workflow_run.id' metadata.json)
+          test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" = success
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > package.zip
+          digest=$(jq -er '.digest | ltrimstr("sha256:")' metadata.json)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "$digest  package.zip" | sha256sum --check
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          echo "SOURCE=$revision" >> "$GITHUB_ENV"
+
+      - name: Vérifier les octets, la signature Android et le certificat de Minot
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          proof=distribution/approved.json
+          unsigned=$(jq -er '.unsigned' "$proof")
+          signed=$(jq -er '.signed' "$proof")
+          [[ "$unsigned" =~ ^[0-9a-f]{64}$ && "$signed" =~ ^[0-9a-f]{64}$ ]]
+          unzip -p package.zip minot-unsigned.apk > minot-app.apk
+          echo "$unsigned  minot-app.apk" | sha256sum --check
+          git apply --binary --include=minot-app.apk distribution/signature.patch
+          echo "$signed  minot-app.apk" | sha256sum --check
+          "$tools/apksigner" verify --verbose --print-certs minot-app.apk | tee verify.log
+          fingerprint=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' verify.log)
+          test "$fingerprint" = "$(cat distribution/certificate.sha256)"
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' verify.log
+          "$tools/aapt2" dump badging minot-app.apk > version.log
+          version=$(cat distribution/version.txt)
+          grep '^package: ' version.log | grep -F "name='fr.minot'" | grep -F "versionName='$version'"
+          if grep '^application-debuggable' version.log; then exit 1; fi
+          "$tools/zipalign" -c -P 16 4 minot-app.apk
+          echo "SIGNED=$signed" >> "$GITHUB_ENV"
+          cp distribution/notes.md notes.md
+          printf '\nSHA-256 de l’APK\n\n%s\n\nSHA-256 du certificat de signature\n\n%s\n' "$signed" "$fingerprint" >> notes.md
+
+      - name: Publier puis contrôler le téléchargement accessible à Minot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" minot-app.apk --target "$SOURCE" --latest --notes-file notes.md --title "Minot $TAG · Android"
+          for attempt in 1 2 3 4 5; do
+            if gh api "repos/$GH_REPO/releases/latest" > latest.json && \
+              jq -e --arg tag "$TAG" --arg digest "sha256:$SIGNED" \
+                '(.tag_name==$tag and .draft==false and .prerelease==false and (.body | length)>0 and any(.assets[]; .name=="minot-app.apk" and .digest==$digest and .state=="uploaded"))' latest.json
+            then break; fi
+            sleep 4
+          done
+          jq -e --arg tag "$TAG" --arg digest "sha256:$SIGNED" \
+            '(.tag_name==$tag and .draft==false and .prerelease==false and (.body | length)>0 and any(.assets[]; .name=="minot-app.apk" and .digest==$digest and .state=="uploaded"))' latest.json
+          url=$(jq -er '.assets[]|select(.name=="minot-app.apk")|.browser_download_url' latest.json)
+          test "$url" = "https://github.com/$GH_REPO/releases/download/$TAG/minot-app.apk"
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 4 --retry-all-errors "$url" -o public.apk
+          echo "$SIGNED  public.apk" | sha256sum --check
+          echo "$url"

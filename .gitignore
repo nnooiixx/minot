@@ -1,0 +1,21 @@
+# Android build output and local developer state
+.gradle/
+.idea/
+local.properties
+**/build/
+**/.cxx/
+**/.kotlin/
+*.apk
+*.aab
+*.idsig
+# Private signing material belongs outside the repository
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+*mot-de-passe*.txt
+*password*.txt
+.env
+.env.*
