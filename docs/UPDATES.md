@@ -40,7 +40,7 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 - L’API publique GitHub est appelée sans jeton et peut appliquer des limites de débit. Les erreurs automatiques restent discrètes ; une vérification manuelle affiche le problème.
 - Seules des requêtes HTTPS vers GitHub et le téléchargement choisi sont effectués. Aucun jeton ni contenu de discussion n’est envoyé.
 - Le `FileProvider` n’expose que les APK du dossier de mise à jour. Les modèles et fichiers de dictée restent privés.
-- Au 26 décembre 2026, le dépôt `nnooiixx/minot` ne contient **aucune release**. Le parcours complet ne peut donc pas être validé en conditions réelles tant qu’une release compatible n’est pas publiée.
+- Les versions de test marquées comme préversions sur GitHub sont exclues du canal stable. La première installation du canal stable se fait depuis [GitHub Releases](https://github.com/nnooiixx/minot/releases).
 
 ## Sources
 

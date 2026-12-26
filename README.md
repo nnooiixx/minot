@@ -2,6 +2,10 @@
 
 Minot permet de discuter par écrit ou de dicter un message sur Android. Après installation des modèles, l’inférence et la transcription s’exécutent sur le téléphone. La première ouverture propose Qwen3 0.6B. Le bouton **Passer** permet d’explorer l’application sans télécharger de modèle.
 
+## Installer sur Android
+
+Télécharge l’APK de la [dernière version stable disponible sur GitHub](https://github.com/nnooiixx/minot/releases). Les fichiers portant la mention « test » s’installent séparément. Les mises à jour du canal stable nécessitent une confirmation dans Minot puis dans Android.
+
 ## Découvrir l’application
 
 1. Dans **Modèles → Chat**, ouvre la fiche d’un modèle et télécharge-le. Si tu as choisi une autre fiche que le modèle actif, touche **Discuter avec ce modèle** après le téléchargement.
@@ -16,7 +20,7 @@ Le carnet de notes a été retiré. Aucun ancien fichier utilisateur n’est sup
 - Active **Web** pour un seul envoi. Saisis une recherche courte (280 caractères maximum) ou donne un à trois liens HTTPS publics. L’indication au-dessus du brouillon montre où partira la requête.
 - Avec des liens, Minot les ouvre directement. Avec une recherche, seul le message en cours est envoyé à la page HTML de DuckDuckGo. Minot tente ensuite de lire trois résultats au maximum. Évite les données privées et les liens confidentiels. Les sites contactés voient l’adresse IP du téléphone ou du réseau.
 - Touche une source pour vérifier l’extrait et ouvrir la page. Les sources restent accessibles sans modèle installé. Un modèle de chat est nécessaire pour rédiger une réponse et peut se tromper sur les faits et les références.
-- Les pages demandant une connexion, du JavaScript ou une vérification humaine peuvent être illisibles. Si la recherche est bloquée, choisis **Chercher dans le navigateur** puis **Partager → Minot 0.5 Test** sur la page qui t’intéresse. Relis le brouillon et appuie sur **Envoyer**.
+- Les pages demandant une connexion, du JavaScript ou une vérification humaine peuvent être illisibles. Si la recherche est bloquée, choisis **Chercher dans le navigateur** puis **Partager → Minot** sur la page qui t’intéresse. Relis le brouillon et appuie sur **Envoyer**.
 
 ## Développement
 
