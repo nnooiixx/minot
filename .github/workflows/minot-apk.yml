@@ -26,7 +26,8 @@ jobs:
           for pkg in 'platforms;android-37.2' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.31.6'; do
             dir="$ANDROID_HOME/${pkg%;*}/${pkg#*;}"
             if [[ ! -f "$dir/package.xml" && ! -f "$dir/source.properties" ]]; then
-              sdkmanager --sdk_root="$ANDROID_HOME" "$pkg"
+              echo "Installation de $pkg"
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$pkg"
               test -d "$dir"
             fi
           done
