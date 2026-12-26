@@ -31,6 +31,9 @@ data class ChatMessage(
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val modelAvailable: Boolean = false,
+    val modelName: String = "Qwen3 0.6B",
+    val modelSizeBytes: Long = 0L,
+    val modelExperimental: Boolean = false,
     val modelReady: Boolean = false,
     val isLoading: Boolean = false,
     val isResponding: Boolean = false,
@@ -47,6 +50,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableState = MutableStateFlow(ChatUiState())
     private var engine: Engine? = null
     private var conversation: Conversation? = null
+    private var loadedModelId: String? = null
     private var nextMessageId = 1L
 
     val state = mutableState.asStateFlow()
@@ -56,27 +60,43 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshModelAvailability() {
+        val model = modelManager.llm
+        val selectionChanged = loadedModelId != null && loadedModelId != model.id
         mutableState.update {
-            it.copy(modelAvailable = modelManager.isDownloaded(modelManager.llm))
+            it.copy(
+                modelAvailable = modelManager.isDownloaded(model),
+                modelName = model.name,
+                modelSizeBytes = model.sizeBytes,
+                modelExperimental = model.experimental,
+                modelReady = if (selectionChanged) false else it.modelReady,
+            )
         }
     }
 
     fun loadModel() {
         scope.launch {
             mutex.withLock {
-                if (engine != null) {
+                val model = modelManager.llm
+                if (engine != null && loadedModelId == model.id) {
                     mutableState.update { it.copy(modelReady = true, error = null) }
                     return@withLock
                 }
-                val modelFile = modelManager.file(modelManager.llm)
-                if (!modelManager.isDownloaded(modelManager.llm)) {
+                if (engine != null) {
+                    releaseLocked()
+                    mutableState.update { it.copy(modelReady = false) }
+                }
+                val modelFile = modelManager.file(model)
+                if (!modelManager.isDownloaded(model)) {
                     mutableState.update {
-                        it.copy(error = "Téléchargez Qwen3 0.6B dans l’onglet Modèles")
+                        it.copy(error = "Téléchargez ${model.name} dans l’onglet Modèles")
                     }
                     return@withLock
                 }
                 mutableState.update { it.copy(isLoading = true, error = null) }
                 try {
+                    if (!modelManager.hasValidChecksum(model)) {
+                        throw IllegalStateException("Le modèle est incomplet ou corrompu. Supprimez-le et retéléchargez-le.")
+                    }
                     val config = EngineConfig(
                         modelPath = modelFile.absolutePath,
                         backend = Backend.CPU(),
@@ -86,6 +106,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     candidate.initialize()
                     engine = candidate
                     conversation = candidate.createConversation(defaultConversationConfig())
+                    loadedModelId = model.id
                     mutableState.update {
                         it.copy(modelReady = true, isLoading = false, modelAvailable = true)
                     }
@@ -96,6 +117,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                             modelReady = false,
                             isLoading = false,
                             error = error.message ?: "Chargement du modèle impossible",
+                        )
+                    }
+                } catch (error: LinkageError) {
+                    releaseLocked()
+                    mutableState.update {
+                        it.copy(
+                            modelReady = false,
+                            isLoading = false,
+                            error = "Le moteur LiteRT-LM n’a pas pu être chargé sur cet appareil",
                         )
                     }
                 }
@@ -138,11 +168,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     mutableState.update {
                         it.copy(error = error.message ?: "Réponse impossible")
                     }
+                } catch (error: LinkageError) {
+                    mutableState.update {
+                        it.copy(error = "Le moteur LiteRT-LM s’est arrêté pendant la réponse")
+                    }
                 } finally {
                     mutableState.update { it.copy(isResponding = false) }
                 }
             }
         }
+    }
+
+    fun dismissError() {
+        mutableState.update { it.copy(error = null) }
     }
 
     fun unloadModel() {
@@ -207,6 +245,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun releaseLocked() {
         closeConversationLocked()
         closeEngineLocked()
+        loadedModelId = null
     }
 
     override fun onCleared() {

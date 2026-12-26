@@ -1,47 +1,88 @@
 package fr.minot.ai
 
 import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.StateFlow
 import java.io.File
-
-data class AiModel(
-    val id: String,
-    val name: String,
-    val fileName: String,
-    val url: String,
-    val sizeBytes: Long,
-    val sha256: String,
-    val description: String,
-)
+import java.security.MessageDigest
 
 class ModelManager(context: Context) {
     private val directory = File(context.filesDir, "models").apply { mkdirs() }
+    private val preferences = context.getSharedPreferences("minot_model_selection", Context.MODE_PRIVATE)
+    private val catalog = ModelCatalogRepository(context)
 
-    val whisper = AiModel(
-        id = "whisper-tiny",
-        name = "Whisper Tiny",
-        fileName = "ggml-tiny.bin",
-        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
-        sizeBytes = 77_691_713L,
-        sha256 = "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
-        description = "Transcription multilingue locale, environ 74 Mio. Rapidement utilisable, précision limitée.",
-    )
+    val modelsState: StateFlow<List<AiModel>> = catalog.models
+    val models: List<AiModel>
+        get() = modelsState.value
 
-    val llm = AiModel(
-        id = "qwen-06b",
-        name = "Qwen3 0.6B",
-        fileName = "Qwen3-0.6B.litertlm",
-        url = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm",
-        sizeBytes = 613_722_264L,
-        sha256 = "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
-        description = "Petit modèle de conversation local, environ 585 Mio. CPU, sans compte ni API.",
-    )
+    val whisper: AiModel
+        get() = selectedModel(ModelRole.TRANSCRIPTION, "whisper-tiny")
 
-    val models = listOf(whisper, llm)
+    val llm: AiModel
+        get() = selectedModel(ModelRole.CONVERSATION, "qwen-06b")
 
-    fun file(model: AiModel): File = File(directory, model.fileName)
+    fun file(model: AiModel): File {
+        val isSeed = MinotModelCatalog.seed.any { it.id == model.id }
+        val safeFileName = model.fileName.substringAfterLast('/')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return if (isSeed) {
+            File(directory, safeFileName)
+        } else {
+            File(directory, "community/${model.id}/$safeFileName")
+        }
+    }
+
+    fun partialFile(model: AiModel): File = file(model).let {
+        File(it.parentFile, "${it.name}.part")
+    }
+
+    fun partialSize(model: AiModel): Long =
+        partialFile(model).length().takeIf { it > 0L && it < model.sizeBytes } ?: 0L
 
     fun isDownloaded(model: AiModel): Boolean {
         val file = file(model)
         return file.isFile && file.length() == model.sizeBytes
     }
+
+    fun hasValidChecksum(model: AiModel): Boolean {
+        val file = file(model)
+        if (!isDownloaded(model)) {
+            return false
+        }
+        return runCatching {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1_024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) digest.update(buffer, 0, count)
+                }
+            }
+            val actual = digest.digest().toHex()
+            actual.equals(model.sha256, ignoreCase = true)
+        }.getOrDefault(false)
+    }
+
+    fun isSelected(model: AiModel): Boolean = selectedModel(model.role, defaultId(model.role)).id == model.id
+
+    fun select(model: AiModel) {
+        preferences.edit { putString(selectionKey(model.role), model.id) }
+    }
+
+    suspend fun refreshCatalog(force: Boolean = false): CatalogRefreshResult =
+        catalog.refresh(force)
+
+    private fun selectedModel(role: ModelRole, defaultId: String): AiModel {
+        val selectedId = preferences.getString(selectionKey(role), null)
+        return models.firstOrNull { it.id == selectedId && it.role == role }
+            ?: models.firstOrNull { it.id == defaultId && it.role == role }
+            ?: models.firstOrNull { it.role == role }
+            ?: MinotModelCatalog.seed.first { it.id == defaultId }
+    }
+
+    private fun selectionKey(role: ModelRole): String = "selected_${role.name}"
+
+    private fun defaultId(role: ModelRole): String =
+        if (role == ModelRole.TRANSCRIPTION) "whisper-tiny" else "qwen-06b"
 }

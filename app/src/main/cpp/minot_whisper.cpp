@@ -120,8 +120,11 @@ std::string trim(std::string value) {
 
 std::string transcribe(const std::string &modelPath, const std::string &audioPath, const std::string &language) {
     const std::vector<float> samples = readWav(audioPath);
+    whisper_context_params contextParams = whisper_context_default_params();
+    contextParams.use_gpu = false;
+    contextParams.flash_attn = false;
     std::unique_ptr<whisper_context, ContextDeleter> context(
-            whisper_init_from_file_with_params(modelPath.c_str(), whisper_context_default_params()));
+            whisper_init_from_file_with_params(modelPath.c_str(), contextParams));
     if (!context) {
         throw std::runtime_error("Chargement du modèle Whisper impossible");
     }
@@ -129,8 +132,8 @@ std::string transcribe(const std::string &modelPath, const std::string &audioPat
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     const unsigned int hardwareThreads = std::thread::hardware_concurrency();
     params.n_threads = static_cast<int>(std::max(1u, std::min(4u, hardwareThreads)));
-    params.language = language.c_str();
-    params.detect_language = language.empty() || language == "auto";
+    params.language = language.empty() ? "auto" : language.c_str();
+    params.detect_language = false;
     params.translate = false;
     params.no_context = true;
     params.print_realtime = false;
