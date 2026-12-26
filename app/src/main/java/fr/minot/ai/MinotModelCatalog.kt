@@ -1,0 +1,185 @@
+package fr.minot.ai
+
+object MinotModelCatalog {
+    const val WHISPER_REPO = "ggerganov/whisper.cpp"
+    private const val LITERT_AUTHOR = "litert-community"
+
+    val seed: List<AiModel> = listOf(
+        whisper(
+            "whisper-tiny", "Whisper Tiny", "ggml-tiny.bin", 77_691_713L,
+            "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+            "POUR COMMENCER",
+        ),
+        whisper(
+            "whisper-tiny-q5", "Whisper Tiny Q5", "ggml-tiny-q5_1.bin", 32_152_673L,
+            "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
+            "LE PLUS LÉGER",
+        ),
+        whisper(
+            "whisper-base", "Whisper Base", "ggml-base.bin", 147_951_465L,
+            "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+        ),
+        whisper(
+            "whisper-small-q5", "Whisper Small Q5", "ggml-small-q5_1.bin", 190_085_487L,
+            "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+        ),
+        whisper(
+            "whisper-small", "Whisper Small", "ggml-small.bin", 487_601_967L,
+            "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        ),
+        whisper(
+            "whisper-medium-q5", "Whisper Medium Q5", "ggml-medium-q5_0.bin", 539_212_467L,
+            "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f",
+        ),
+        whisper(
+            "whisper-turbo-q5", "Whisper Turbo Q5", "ggml-large-v3-turbo-q5_0.bin", 574_041_195L,
+            "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+            "RECOMMANDÉ",
+        ),
+        whisper(
+            "whisper-turbo-q8", "Whisper Turbo Q8", "ggml-large-v3-turbo-q8_0.bin", 874_188_075L,
+            "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1",
+        ),
+        whisper(
+            "whisper-turbo", "Whisper Large v3 Turbo", "ggml-large-v3-turbo.bin", 1_624_555_275L,
+            "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+            "HAUTE QUALITÉ",
+        ),
+        whisper(
+            "whisper-large-v3-q5", "Whisper Large v3 Q5", "ggml-large-v3-q5_0.bin", 1_081_140_203L,
+            "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",
+        ),
+        whisper(
+            "whisper-large-v3", "Whisper Large v3", "ggml-large-v3.bin", 3_095_033_483L,
+            "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+            "TRÈS LOURD",
+        ),
+        chat(
+            "gemma-270m", "Gemma 3 270M", "gemma-3-270m-it", "gemma3-270m-it-q8.litertlm",
+            304_005_120L, "757e9119fa5bd667a2774fb470ac4afcd3190a21c677f8e69a5d6bc908abdd63",
+            "ULTRA LÉGER",
+        ),
+        chat(
+            "qwen-06b-dynamic", "Qwen3 0.6B Dynamic", "Qwen3-0.6B", "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
+            343_490_560L, "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0",
+            "RAPIDE",
+        ),
+        chat(
+            "qwen-06b", "Qwen3 0.6B", "Qwen3-0.6B", "Qwen3-0.6B.litertlm",
+            613_722_264L, "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
+            "POUR COMMENCER",
+        ),
+        chat(
+            "gemma-1b", "Gemma 3 1B", "Gemma3-1B-IT", "gemma3-1b-it-int4.litertlm",
+            584_417_280L, "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be",
+            "ÉQUILIBRÉ",
+        ),
+        chat(
+            "qwen-15b", "Qwen2.5 1.5B", "Qwen2.5-1.5B-Instruct",
+            "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
+            1_597_922_856L, "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e",
+            "PLUS PUISSANT",
+        ),
+        chat(
+            "deepseek-15b", "DeepSeek R1 1.5B", "DeepSeek-R1-Distill-Qwen-1.5B",
+            "DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.litertlm",
+            1_833_451_520L, "69b35f01759eed765641ab4af589bbe98131fd2825662a086d9037409b8c1295",
+            "RAISONNEMENT", experimental = true,
+        ),
+        chat(
+            "lfm3-17b", "LFM3 1.7B", "LFM3-1.7B-LiteRT", "LFM3-1.7B_mixed_int4_ekv4096.litertlm",
+            1_441_693_696L, "662dd1c3d844081ccfaaac8ee26daf477788f08aedbc7588d52465296064de64",
+            "NOUVEAU", experimental = true,
+        ),
+        chat(
+            "minicpm5-2b", "MiniCPM5 2B", "MiniCPM5-2B", "MiniCPM5-2B_int4.litertlm",
+            1_553_670_064L, "05b78bb57dd5ded8a76907cc953cbc57d6261ee9fa66fbfca21ae677a897da45",
+            "NOUVEAU", experimental = true,
+        ),
+        chat(
+            "smollm3-3b", "SmolLM3 3B", "SmolLM3-3B", "SmolLM3-3B_q4_block32_ekv4096.litertlm",
+            2_004_664_320L, "7ff3bf595a29cc8784d0cb6f68325922e70c2e5f3ac2e0050eb6a0bd5290468c",
+            "NOUVEAU", experimental = true,
+        ),
+        chat(
+            "qwen35-2b", "Qwen3.5 2B", "Qwen3.5-2B", "Qwen3.5-2B_int8.litertlm",
+            2_119_843_840L, "c2438cb9c050220e667366b4beeca4daac56e693b226420674f53fc40f007c49",
+            "2026", experimental = true,
+        ),
+        chat(
+            "gemma4-e2b", "Gemma 4 E2B", "gemma-4-E2B-it-litert-lm", "gemma-4-E2B-it.litertlm",
+            2_481_831_936L, "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
+            "GEMMA 4", experimental = true,
+        ),
+        chat(
+            "qwen35-4b", "Qwen3.5 4B", "Qwen3.5-4B", "Qwen3.5-4B_mixed_int4.litertlm",
+            2_754_166_784L, "878e5d1926ecc4930e24c62de43a7038edeeb0c57446231086b139892984a5fd",
+            "2026", experimental = true,
+        ),
+        chat(
+            "gemma4-e4b", "Gemma 4 E4B", "gemma-4-E4B-it-litert-lm", "gemma-4-E4B-it.litertlm",
+            3_486_040_064L, "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d",
+            "TRÈS LOURD", experimental = true,
+        ),
+        chat(
+            "phi4-mini", "Phi-4 Mini", "Phi-4-mini-instruct",
+            "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
+            3_910_090_752L, "7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02",
+            "TRÈS LOURD", experimental = true,
+        ),
+    )
+
+    val conversationRepoIds: List<String> = seed
+        .filter { it.role == ModelRole.CONVERSATION }
+        .map { it.repoId }
+        .distinct()
+
+    private fun whisper(
+        id: String,
+        name: String,
+        fileName: String,
+        size: Long,
+        sha256: String,
+        badge: String? = null,
+    ) = AiModel(
+        id = id,
+        name = name,
+        fileName = fileName,
+        url = "https://huggingface.co/$WHISPER_REPO/resolve/main/$fileName",
+        sizeBytes = size,
+        sha256 = sha256,
+        description = "Transcription multilingue locale avec whisper.cpp. Choisissez la variante adaptée à votre téléphone.",
+        role = ModelRole.TRANSCRIPTION,
+        format = "GGML · Whisper.cpp",
+        source = WHISPER_REPO,
+        badge = badge,
+        repoId = WHISPER_REPO,
+        recommendedRamBytes = (size * 2L).coerceAtLeast(1_073_741_824L),
+    )
+
+    private fun chat(
+        id: String,
+        name: String,
+        repo: String,
+        fileName: String,
+        size: Long,
+        sha256: String,
+        badge: String? = null,
+        experimental: Boolean = false,
+    ) = AiModel(
+        id = id,
+        name = name,
+        fileName = fileName,
+        url = "https://huggingface.co/$LITERT_AUTHOR/$repo/resolve/main/$fileName",
+        sizeBytes = size,
+        sha256 = sha256,
+        description = "Modèle de conversation LiteRT-LM à exécuter localement. Les variantes récentes peuvent demander beaucoup de mémoire.",
+        role = ModelRole.CONVERSATION,
+        format = "LiteRT-LM · CPU",
+        source = "$LITERT_AUTHOR/$repo",
+        badge = badge,
+        repoId = "$LITERT_AUTHOR/$repo",
+        recommendedRamBytes = (size * 2L).coerceAtLeast(2_147_483_648L),
+        experimental = experimental,
+    )
+}

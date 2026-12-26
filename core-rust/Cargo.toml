@@ -1,0 +1,13 @@
+[package]
+name = "minot-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[lib]
+name = "minot_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.22.5"
+unicode-normalization = "0.1.24"
