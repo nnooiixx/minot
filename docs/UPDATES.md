@@ -6,7 +6,7 @@ Minot interroge `GET /repos/nnooiixx/minot/releases/latest` :
 
 - au démarrage ;
 - toutes les six heures tant que le processus est actif ;
-- lorsqu’on touche le numéro de version dans l’en-tête de l’écran Notes.
+- lorsqu’on choisit **Vérifier les mises à jour** dans les réglages.
 
 Les tags doivent suivre la forme `vX.Y.Z`, par exemple `v0.4.0`. La comparaison est numérique : `v0.10.0` est correctement considéré comme plus récent que `v0.9.9`.
 
@@ -33,13 +33,13 @@ Si plusieurs APK sont présents sans asset nommé `minot-app.apk`, Minot n’en 
 - Un `FileProvider` limité au sous-dossier `updates/` transmet l’APK au système.
 - **Android affiche sa propre confirmation avant l’installation. Minot ne peut pas installer silencieusement.**
 
-L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, une réinstallation manuelle est nécessaire, avec les conséquences habituelles sur les données locales.
+L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. La version de test 0.4 utilise son propre identifiant Android et ne remplace pas l’application stable.
 
 ## Limites et confidentialité
 
 - L’API publique GitHub est appelée sans jeton et peut appliquer des limites de débit. Les erreurs automatiques restent discrètes ; une vérification manuelle affiche le problème.
-- Seules des requêtes HTTPS vers GitHub et le téléchargement choisi sont effectués. Aucun jeton ni donnée de note n’est envoyé.
-- Le `FileProvider` n’expose que les APK du dossier de mise à jour, pas les notes, modèles ou enregistrements.
+- Seules des requêtes HTTPS vers GitHub et le téléchargement choisi sont effectués. Aucun jeton ni contenu de discussion n’est envoyé.
+- Le `FileProvider` n’expose que les APK du dossier de mise à jour. Les modèles et fichiers de dictée restent privés.
 - Au 26 décembre 2026, le dépôt `nnooiixx/minot` ne contient **aucune release**. Le parcours complet ne peut donc pas être validé en conditions réelles tant qu’une release compatible n’est pas publiée.
 
 ## Sources

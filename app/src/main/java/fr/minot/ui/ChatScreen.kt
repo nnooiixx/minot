@@ -31,6 +31,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -50,9 +51,10 @@ private val prompts=listOf(
 fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:VoiceState,
              selected:ModelUiState?,speech:ModelUiState?,draft:String,edit:(String)->Unit,
              menu:()->Unit,fresh:()->Unit,models:()->Unit,voices:()->Unit,transfer:()->Unit) {
-    val context=LocalContext.current
     val focus=LocalFocusManager.current
     val field=remember { FocusRequester() }
+    var cursor by remember(state.current.id) { mutableStateOf(TextFieldValue(draft,TextRange(draft.length))) }
+    val fieldValue = if (cursor.text == draft) cursor else TextFieldValue(draft,TextRange(draft.length))
     val typing=mic.mode==Mic.Idle
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if(allowed && speech?.downloaded==true) voice.start(speech.model) else voice.denied()
@@ -64,9 +66,10 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
     }
     fun send() {
         if(selected?.downloaded!=true) { models();return }
-        if(chat.send(draft)) { edit("");focus.clearFocus() }
+        if(chat.send(draft)) { cursor=TextFieldValue(); edit("");focus.clearFocus() }
     }
     fun fill(text:String) {
+        cursor=TextFieldValue(text,TextRange(text.length))
         edit(text)
         field.requestFocus()
     }
@@ -140,7 +143,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
             if(!typing) {
                 VoiceBar(mic,voice::cancel,voice::finish)
             } else {
-                BasicTextField(draft,edit,
+                BasicTextField(fieldValue,{ cursor=it; edit(it.text) },
                     Modifier.fillMaxWidth().focusRequester(field).padding(horizontal=12.dp,vertical=9.dp),
                     textStyle=fonts.bodyLarge.copy(color=colors.onSurface),maxLines=5,
                     cursorBrush=SolidColor(Ember)) { inner ->
@@ -261,7 +264,7 @@ private fun Messages(state:ChatUiState,typing:Boolean,edit:(String)->Unit,retry:
     }
 }
 private val inlineTokens=Regex("([*][*].+?[*][*]|`[^`]+`)")
-private fun formatted(value:String)=buildAnnotatedString {
+internal fun formatted(value:String)=buildAnnotatedString {
     var code=false
     value.lines().forEachIndexed { index,raw ->
         if(raw.startsWith("```")) {code=!code;return@forEachIndexed}

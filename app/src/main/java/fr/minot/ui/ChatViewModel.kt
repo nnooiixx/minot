@@ -16,6 +16,13 @@ data class ChatMessage(val id: Long, val text: String, val fromUser: Boolean)
 data class ThreadData(val id: Long, val messages: List<ChatMessage>) {
     val title get() = messages.firstOrNull()?.text?.trim()?.replace('\n',' ')?.take(72).orEmpty()
 }
+internal fun List<ChatMessage>.recentPairs() = takeLast(16).windowed(2)
+    .filter { (request,reply) -> request.fromUser && !reply.fromUser }
+    .takeLast(4)
+
+internal fun List<ChatMessage>.beforeLastQuestion() =
+    dropLastWhile { !it.fromUser }.dropLast(1)
+
 data class ChatUiState(
     val current: ThreadData = ThreadData(0L,emptyList()),
     val recent: List<ThreadData> = emptyList(),
@@ -88,7 +95,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val previous = mutable.value
         val model = manager.llm
         if (input.isEmpty() || previous.busy || !manager.isDownloaded(model)) return false
-        val history = if (retry) previous.current.messages.dropLastWhile { !it.fromUser }.dropLast(1)
+        val history = if (retry) previous.current.messages.beforeLastQuestion()
             else previous.current.messages
         val prompt = ChatMessage(serial++,input,true)
         val replyId = serial++
@@ -109,8 +116,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     val ready = prepare(model)
                     if(stopped) return@withLock
                     // Bound prefill work when returning to an older conversation.
-                    val context = history.windowed(2).filter { it[0].fromUser && !it[1].fromUser }
-                        .takeLast(4).flatMap {
+                    val context = history.recentPairs().flatMap {
                             listOf(Message.user(it[0].text.take(600)), Message.model(it[1].text.take(1100)))
                         }
                     val config = ConversationConfig(

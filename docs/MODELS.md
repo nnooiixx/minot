@@ -4,7 +4,7 @@
 
 Minot sépare la découverte des modèles de leur exécution. Le catalogue local de secours est défini dans `app/src/main/java/fr/minot/ai/MinotModelCatalog.kt`. `ModelCatalogRepository` actualise ensuite les métadonnées depuis l’API publique Hugging Face et conserve le dernier résultat dans les préférences privées de l’application.
 
-La synchronisation est déclenchée à l’ouverture de l’écran Modèles, avec un intervalle minimal de six heures. Le bouton d’actualisation force une nouvelle synchronisation. Une panne réseau ne supprime pas le catalogue local.
+La synchronisation est déclenchée au démarrage, avec un intervalle minimal de six heures. Le bouton d’actualisation force une nouvelle synchronisation. Une panne réseau ne supprime pas le catalogue local.
 
 ## Formats acceptés
 
@@ -28,7 +28,7 @@ Les tailles et empreintes initiales ont été relevées sur l’API Hugging Face
 
 - Les variantes récentes et communautaires sont marquées expérimentales.
 - La RAM affichée est une estimation conservative, pas une garantie de compatibilité.
-- Les fichiers de 2 Gio ou plus demandent une confirmation supplémentaire.
+- La fiche du modèle indique sa taille avant le téléchargement.
 - Les modèles communautaires sont stockés dans un sous-dossier séparé.
 - Les téléchargements sont manuels, reprenables et supprimables.
 - Les modèles ne sont pas intégrés dans l’APK.

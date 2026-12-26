@@ -43,13 +43,13 @@ enum class Sprite(val rows: List<String>) {
     IDEA(listOf("....YY....",".Y......Y.","...YYYY...","..YWYYYA..","O.YWYYYA.O","..AYYYAA..","...AAAA...","...OOOO...","....RR....","....DD....")),
     WRITE(listOf(".......OO.","......YPRO",".....YAVR.","....YAAO..","...YAAO...","..YAAO....",".YAAO.....",".WAO......","IW...VVVVV","..........")),
     CODE(listOf("......C...", ".....CC...", "..B..C.B..",".BB.C..BB.","BB..C...BB",".VV.C..VV.","..V.C..V..","...PP.....","...P......","..........")),
-    COMPASS(listOf("...CCCC...","..CBBBBB..",".CBWWWWBB.","CBWWWFRWWB","CBWWFRRWWB","CBWBBRWWWB","CBWBBWWWWB",".BBW WWWBB.".replace(" ",""),"..BBBBBB..","...VVVV...")),
+    COMPASS(listOf("...CCCC...","..CBBBBB..",".CBWWWWBB.","CBWWWFRWWB","CBWWFRRWWB","CBWBBRWWWB","CBWBBWWWWB",".BBWWWWBB.","..BBBBBB..","...VVVV...")),
     MOUNTAIN(listOf(".......YY...", "......YYYA..","......YAA...", "....WW......","...WCWW..C..","..CBBCCWCBC.",".CBBCBBCCBBB","BBBCBBVBBVVB","BVBBVPVVPVVV","VVVPPVVVVVVV")),
     FLOWER(listOf("....FF....",".FF.FF.FF.",".FROOOORF.","..OAYYAO..","FFOYWYAOFF","FROAYYAORF","..OOAAOO..",".FR.OO.RF.",".FF.GG.FF.","...LGGT...")),
     TREE(listOf(".....L....","....LLL...","...LLGGG..","....LGG...","..LLGGGT..","...LGGGG..",".LGGGGGGT.","LGGGGGGTTT","....OO....","....DD....")),
     WAVE(listOf("....CCCC..","..CCWWWWC.",".CCWBB..WW",".CBBB.....","CBBV....WC","CBBB..WWCB","BCBBCCCBBC","BBCBBBBCBB","VBBCBBCBBV","VVBBBBBVVV")),
     MIC(listOf("....YY....","...YAAA...","...YAAA...","...AOOO...",".O.OOOO.O.",".O.RRRR.O.",".R..RR..R.","..RRRRRR..","....DD....","...DDDD...")),
-    STAR(listOf("....YY....","....YY....","...AYYA...","..AYWWYA..","YYYW WW WYYY".replace(" ",""),"AAAYWWWAAA".replace("Y","W"),"..OAYYAO..","...ORRO...","....RR....","....DD....")),
+    STAR(listOf("....YY....","....YY....","...AYYA...","..AYWWYA..","YYYWWWWYYY","AAAWWWWAAA","..OAYYAO..","...ORRO...","....RR....","....DD....")),
 }
 @Composable
 fun Pixel(sprite: Sprite, modifier: Modifier = Modifier, alive: Boolean = false) {
@@ -127,10 +127,10 @@ fun Calanques(modifier: Modifier = Modifier) {
                 rect(0,y,144,1,c)
             }
             if(night) repeat(58) { rect(rng.nextInt(144),rng.nextInt(3,40),1,1,gold.copy(alpha=.65f)) }
-            disk(82,44,16,shade(0xFFFFDE56,0xFF9353))
-            disk(82,44,14,shade(0xFFFFF3AA,0xFFFFCC62))
+            disk(82,44,16,shade(0xFFDE56,0xFF9353))
+            disk(82,44,14,shade(0xFFF3AA,0xFFCC62))
             for ((x,y) in listOf(9 to 27,29 to 19,100 to 31,121 to 24,54 to 40)) {
-                val c=shade(0xFFFFF6D0.toInt(),0xDF7276).copy(alpha=.72f)
+                val c=shade(0xFFF6D0,0xDF7276).copy(alpha=.72f)
                 rect(x,y,20,1,c); rect(x+4,y-2,11,2,c); rect(x+9,y-3,4,1,c)
                 rect(x-5,y+2,9,1,c)
             }
