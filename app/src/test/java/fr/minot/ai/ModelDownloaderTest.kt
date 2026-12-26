@@ -38,6 +38,24 @@ class ModelDownloaderTest {
     }
 
     @Test
+    fun replacesCorruptCompleteFileAfterChecksumFailure() {
+        val body = "minot-model".toByteArray()
+        val directory = tempDirectory()
+        try {
+            withServer(body) { url ->
+                val destination = File(directory, "model.bin")
+                destination.writeBytes(ByteArray(body.size) { 0 })
+                runBlocking {
+                    ModelDownloader().download(model(body, url), destination) {}
+                }
+                assertArrayEquals(body, destination.readBytes())
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsInvalidHashAndRemovesPartialFile() {
         val body = "minot-model".toByteArray()
         val directory = tempDirectory()

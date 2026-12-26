@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.minot.BuildConfig
 import fr.minot.R
 import fr.minot.ai.ModelRole
 import fr.minot.data.NoteEntity
@@ -59,6 +60,7 @@ fun NotesScreen(
     viewModel: NotesViewModel = viewModel(),
     modelsViewModel: ModelsViewModel = viewModel(),
     onOpenModels: () -> Unit = {},
+    onCheckUpdate: () -> Unit = {},
 ) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -93,6 +95,15 @@ fun NotesScreen(
                 kicker = "TON COMPAGNON LOCAL",
                 title = "Minot",
                 subtitle = "Tes idées, tes notes, ton IA. Rien ne quitte ton téléphone.",
+                trailing = {
+                    TextButton(onClick = onCheckUpdate) {
+                        Text(
+                            "v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
             )
         }
         state.message?.let { message ->

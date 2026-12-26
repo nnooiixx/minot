@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.minot.R
 
@@ -40,6 +41,8 @@ fun MinotApp() {
     }
     var selectedTab by rememberSaveable { mutableStateOf(MinotTab.NOTES) }
     val modelsViewModel: ModelsViewModel = viewModel()
+    val updateViewModel: AppUpdateViewModel = viewModel()
+    val updateState by updateViewModel.state.collectAsStateWithLifecycle()
 
     if (!onboardingCompleted) {
         OnboardingScreen(
@@ -53,59 +56,69 @@ fun MinotApp() {
             },
         )
     } else {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                    ) {
+                        MinotTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = selectedTab == tab,
+                                onClick = { selectedTab = tab },
+                                icon = {
+                                    Icon(
+                                        painterResource(tab.icon),
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        tab.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                            )
+                        }
+                    }
+                },
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 ) {
-                    MinotTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            icon = {
-                                Icon(
-                                    painterResource(tab.icon),
-                                    contentDescription = tab.label,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    tab.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
+                    when (selectedTab) {
+                        MinotTab.NOTES -> NotesScreen(
+                            modelsViewModel = modelsViewModel,
+                            onOpenModels = { selectedTab = MinotTab.MODELS },
+                            onCheckUpdate = updateViewModel::checkNow,
                         )
+                        MinotTab.CHAT -> ChatScreen(
+                            modelsViewModel = modelsViewModel,
+                            onOpenModels = { selectedTab = MinotTab.MODELS },
+                        )
+                        MinotTab.MODELS -> ModelsScreen(viewModel = modelsViewModel)
                     }
                 }
-            },
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) {
-                when (selectedTab) {
-                    MinotTab.NOTES -> NotesScreen(
-                        modelsViewModel = modelsViewModel,
-                        onOpenModels = { selectedTab = MinotTab.MODELS },
-                    )
-                    MinotTab.CHAT -> ChatScreen(
-                        modelsViewModel = modelsViewModel,
-                        onOpenModels = { selectedTab = MinotTab.MODELS },
-                    )
-                    MinotTab.MODELS -> ModelsScreen(viewModel = modelsViewModel)
-                }
             }
+            AppUpdateDialog(
+                state = updateState,
+                onDismiss = updateViewModel::dismiss,
+                onConfirm = updateViewModel::startUpdate,
+                onCheck = updateViewModel::checkNow,
+                onCancel = updateViewModel::cancelDownload,
+            )
         }
     }
 }

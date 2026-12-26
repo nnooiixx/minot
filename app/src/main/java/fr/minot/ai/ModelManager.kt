@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
-import java.security.MessageDigest
 
 class ModelManager(context: Context) {
     private val directory = File(context.filesDir, "models").apply { mkdirs() }
@@ -50,17 +49,7 @@ class ModelManager(context: Context) {
             return false
         }
         return runCatching {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1_024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (count > 0) digest.update(buffer, 0, count)
-                }
-            }
-            val actual = digest.digest().toHex()
-            actual.equals(model.sha256, ignoreCase = true)
+            file.sha256().equals(model.sha256, ignoreCase = true)
         }.getOrDefault(false)
     }
 
