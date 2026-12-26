@@ -6,7 +6,7 @@ Minot est une application Android de carnet vocal intelligent et d’assistant I
 
 ## État du projet
 
-La version `0.2.0` est en cours de validation. Les builds Debug et Release, les tests Rust et les tests unitaires Android passent. Aucun test sur appareil physique n’est encore revendiqué.
+La version `0.3.0` est en cours de validation. Les builds Debug et Release, les tests Rust et les tests unitaires Android passent. Aucun test sur appareil physique n’est encore revendiqué.
 
 ### Implémenté
 
@@ -21,6 +21,7 @@ La version `0.2.0` est en cours de validation. Les builds Debug et Release, les 
 - Téléchargement à la demande avec progression en octets, annulation, reprise des fichiers partiels, contrôle de l’espace disponible et vérification SHA-256 pendant le transfert puis au chargement du modèle.
 - Sélection persistante d’un modèle de transcription et d’un modèle de conversation.
 - Avertissements de taille et de RAM conseillée, confirmation pour les très gros fichiers et signalement des variantes expérimentales.
+- Détection des releases GitHub au démarrage, toutes les six heures et manuellement, avec dialogue de mise à jour, téléchargement SHA-256 et confirmation d’installation Android.
 
 ### Pas encore implémenté
 
@@ -52,6 +53,7 @@ Les modèles ne sont jamais téléchargés sans action de l’utilisateur. Le r�
 | Transcription | whisper.cpp 1.9.6 via JNI/CMake, CPU explicite |
 | LLM local | LiteRT-LM Android 0.21.0 |
 | Catalogue | API publique Hugging Face, cache SharedPreferences |
+| Mises à jour | GitHub Releases API, comparateur sémantique, FileProvider |
 | Concurrence | Coroutines 1.11.0 et Flow |
 
 Le projet utilise le support Kotlin intégré à AGP 9, et non l’ancien plugin `kotlin-android`.
@@ -68,7 +70,7 @@ core-rust/                   Normalisation, titres, scoring et tests Rust
 docs/                        Choix techniques et architecture détaillée
 ```
 
-Voir [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODELS.md](docs/MODELS.md) et [TECH_STACK.md](docs/TECH_STACK.md) pour les décisions et les sources.
+Voir [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODELS.md](docs/MODELS.md), [UPDATES.md](docs/UPDATES.md) et [TECH_STACK.md](docs/TECH_STACK.md) pour les décisions et les sources.
 
 ## Prérequis
 
@@ -127,6 +129,7 @@ La Release produite localement n’est **pas signée pour distribution**. Une co
 5. Dans **Notes**, autoriser le micro au moment de la première note, enregistrer puis choisir **Transcrire**.
 6. Dans **Assistant**, démarrer le modèle de conversation sélectionné puis envoyer un message.
 7. Utiliser **Décharger** avant de supprimer un modèle de conversation actuellement chargé.
+8. Toucher le numéro de version dans **Notes** pour rechercher une mise à jour. Si une release compatible est détectée, choisir **Mettre à jour** ou **Plus tard**.
 
 L’application cible uniquement les ABI 64 bits `arm64-v8a` et `x86_64`, avec `minSdk 24`.
 

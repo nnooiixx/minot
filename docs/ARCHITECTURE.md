@@ -27,6 +27,7 @@ app/                         Application Android et interfaces Compose
 ├── data/                    Entités, DAO, base Room et repository
 ├── audio/                   Enregistrement WAV et lecture audio
 ├── ai/                      Catalogue, sélection, téléchargement et inférence
+├── update/                  Releases GitHub, versions et installation Android
 ├── core/                    Accès Kotlin aux fonctions Rust
 ├── ui/                      Onboarding, écrans, ViewModels et thème
 └── cpp/                     Bridge JNI et build whisper.cpp
@@ -60,6 +61,15 @@ docs/                        Décisions techniques et architecture
 3. Une `Conversation` conserve le contexte de la discussion.
 4. Les messages sont envoyés sans API réseau.
 5. La conversation puis le moteur sont fermés une seule fois, dans le bon ordre.
+
+## Flux de mise à jour
+
+1. `AppUpdateViewModel` consulte `releases/latest` au démarrage, toutes les six heures et à la demande.
+2. `VersionComparator` compare le tag GitHub à `BuildConfig.VERSION_NAME`.
+3. Une version plus récente ouvre un dialogue ; le report est mémorisé par tag.
+4. Seule la release contenant `minot-app.apk` et son digest SHA-256 est installée automatiquement.
+5. `ModelDownloader` vérifie le fichier, puis `AppUpdateInstaller` utilise un `FileProvider` limité à `cacheDir/updates`.
+6. Android affiche sa propre confirmation avant l’installation ; aucune installation silencieuse n’est tentée.
 
 ## Confidentialité
 

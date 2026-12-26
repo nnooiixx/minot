@@ -42,9 +42,15 @@ class ModelDownloader {
         require(model.sizeBytes > 0L) { "La taille du modèle doit être positive" }
         val partial = File(destination.parentFile, "${destination.name}.part")
         if (destination.isFile && destination.length() == model.sizeBytes) {
+            if (destination.sha256().equals(model.sha256, ignoreCase = true)) {
+                partial.delete()
+                onProgress(ModelDownloadProgress(model.sizeBytes, model.sizeBytes))
+                return@withContext
+            }
+            if (!destination.delete()) {
+                throw IOException("Impossible de supprimer le fichier corrompu")
+            }
             partial.delete()
-            onProgress(ModelDownloadProgress(model.sizeBytes, model.sizeBytes))
-            return@withContext
         }
         destination.parentFile?.mkdirs()
         var offset = partial.length().takeIf { it > 0L && it < model.sizeBytes } ?: 0L

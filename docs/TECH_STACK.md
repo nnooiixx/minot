@@ -13,6 +13,7 @@ Décision initiale arrêtée le 26 décembre 2026 après consultation des docume
 | Transcription | whisper.cpp 1.9.6 via JNI/CMake | Inférence Whisper locale sur fichiers WAV, sans service cloud |
 | Conversation LLM | LiteRT-LM Android 0.21.0 | Version release actuelle sur Google Maven au 26 décembre 2026 |
 | Catalogue | API publique Hugging Face et `org.json` | Métadonnées récentes sans compte ni nouveau SDK |
+| Mises à jour | GitHub Releases API, `BuildConfig`, FileProvider | Détection sémantique et installation confirmée par Android |
 | Concurrence | Coroutines 1.11.0 et Flow | Intégration native à Compose, Room et LiteRT-LM |
 
 ## Pourquoi du Rust, mais pas du Rust partout
@@ -65,4 +66,6 @@ Le thème utilise une palette originale inspirée des couleurs publiques de Mist
 - [Guide LiteRT-LM 0.21.0](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.21.0/docs/api/kotlin/getting_started.md)
 - [Hugging Face — API](https://huggingface.co/docs/hub/api)
 - [Mistral — brand assets](https://mistral.ai/brand/)
+- [GitHub — Releases et assets](https://docs.github.com/en/rest/releases)
+- [Android — FileProvider](https://developer.android.com/training/secure-file-sharing/setup-sharing)
 - [ONNX Runtime Mobile](https://onnxruntime.ai/docs/tutorials/mobile/)
