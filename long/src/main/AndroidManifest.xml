@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Processus séparé : une erreur du pilote graphique ou un manque de mémoire n’arrête que lui. -->
+        <service android:name="fr.minot.llama.LongService" android:exported="false" android:process=":long" />
+    </application>
+</manifest>

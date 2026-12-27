@@ -64,3 +64,7 @@ Le widget et les raccourcis passent par un alias non exporté : une autre applic
 `Theme.kt` porte les couleurs, les cinq bandes vertes (`Bands`) et les polices Geist. `MinotComponents.kt` regroupe les boutons, champs, panneaux et choix, et `Field.kt` les décors animés (horizon, houle, barre de progression, transitions).
 
 `Frog.kt` dessine la rainette sans image : `aim` vise une posture selon l’humeur et le temps, `frog` la convertit en grille de 36 × 33 pixels. `Mascot` lisse le passage d’une posture à l’autre, à 30 images par seconde. Si les animations sont coupées, `stillPose` donne une posture fixe. Le widget et l’icône viennent de la même grille.
+
+## Moteur long isolé
+
+`LongService` héberge llama.cpp dans le processus `:long`. `RemoteLlama` lui parle par Binder, surveille chaque appel et lève `LongLost` si le processus meurt ou se bloque. Avant de disparaître, le code natif écrit la cause dans `moteur-long.txt`. `longRoutes` classe les façons d’ouvrir le modèle selon la mémoire libre : GPU, processeur rapide, processeur économe, puis fenêtres plus petites. `LlamaEngine` écarte la route fautive et reprend la réponse. Fermer le moteur arrête le processus, ce qui rend toute la mémoire.

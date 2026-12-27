@@ -118,12 +118,65 @@ class WindowTest {
 
     @Test fun theLongEngineReachesABook() {
         assertEquals(131_072, longWindowFor(0, 11_500_000_000)); assertEquals(65_536, longWindowFor(0, 7_600_000_000))
-        assertEquals(131_072, longWindowFor(131_072, 7_600_000_000)); assertEquals(32_768, longWindowFor(0, 11_500_000_000, cap = 32_768))
-        assertTrue(longMegabytes(131_072) in 2200..2500)
+        assertEquals(131_072, longWindowFor(131_072, 7_600_000_000))
+        assertTrue(longMegabytes(131_072) in 1200..1400)
         roomsFor(131_072, true).let { assertTrue(it.reading > 190_000); assertTrue(it.reading / 3 + it.echo / 3 + it.summary / 3 + it.facts / 3 < 131_072 * 3 / 4) }
-        assertTrue(roomsFor(131_072, false).reading <= 9000)
+        roomsFor(131_072, false).let { assertEquals(24_000, it.reading); assertEquals(150_000, it.whole) }; roomsFor(16_384, false).let { assertEquals(it.reading, it.whole) }
         val long = MinotModelCatalog.seed.filter { it.fileName.endsWith(".gguf") }
         assertEquals(2, long.size); assertTrue(long.none { it.vision } && long.all { it.repoId !in MinotModelCatalog.conversationRepoIds })
+    }
+
+    @Test fun theLongEnginePicksARouteThatFits() {
+        val e4b = 2846L
+        // Galaxy S25 : le GPU verrouillerait trop de mémoire, le processeur tient 128k.
+        assertEquals(listOf("P131072", "P65536", "P32768", "P16384", "P8192"), longRoutes(131_072, 4200, e4b, true, null).map { it.key })
+        assertEquals("R131072", longRoutes(131_072, 5000, e4b, true, null).first().key)
+        assertEquals("G131072", longRoutes(131_072, 7500, e4b, true, null).first().key)
+        // GPU choisi exprès : il prend la plus grande taille qui tient.
+        assertEquals("G16384", longRoutes(131_072, 5000, e4b, true, Accelerator.GPU).first().key)
+        assertTrue(longRoutes(131_072, 9000, e4b, true, Accelerator.CPU).none { it.gpu }); assertTrue(longRoutes(131_072, 9000, e4b, false, null).none { it.gpu })
+        assertEquals(listOf("P8192"), longRoutes(131_072, 100, e4b, true, null).map { it.key })
+    }
+
+    /** Moteur factice qui meurt à la demande, comme le ferait le vrai processus. */
+    private class Mortal : fr.minot.llama.LlamaPort {
+        val opened = mutableListOf<String>(); var dieAt = mutableListOf<Int>(); var words = "un deux trois quatre cinq".split(' '); var place = 0; var used = 0; var fed = mutableListOf<Int>()
+        override var alive = false
+        override fun start(gpu: Boolean): String { alive = true; used = 0; fed.clear(); return if (gpu) "Adreno" else "" }
+        override fun stop() { alive = false }
+        private fun die(): Nothing { alive = false; throw fr.minot.llama.LongLost("signal 6 libggml-opencl.so") }
+        override fun open(file: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long { opened += "$tokens"; if (dieAt.firstOrNull() == -1) { dieAt.removeAt(0); die() }; return tokens.toLong() }
+        override fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int) = handle
+        override fun close(handle: Long) {}
+        override fun used(handle: Long) = used
+        override fun size(handle: Long) = handle.toInt()
+        override fun tokens(handle: Long, text: ByteArray, special: Boolean) = IntArray(String(text).split(' ').size) { String(text).hashCode() }
+        override fun read(handle: Long, tokens: IntArray, from: Int): Int { used += tokens.size - from; return tokens.size - from }
+        override fun next(handle: Long, greedy: Boolean): ByteArray? { if (dieAt.firstOrNull() == place) { dieAt.removeAt(0); die() }; return words.getOrNull(place++)?.let { "$it ".toByteArray() } }
+        override fun mark(handle: Long) = 1
+        override fun forget(handle: Long, mark: Int) {}
+        override fun back(handle: Long, mark: Int, position: Int) = true
+        override fun clear(handle: Long) { used = 0 }
+    }
+    @Test fun aCrashOfTheLongEngineNeverReachesTheUser() = kotlinx.coroutines.runBlocking {
+        val model = MinotModelCatalog.seed.first { it.id == "gemma4-e2b-128k" }.copy(sizeBytes = 4, sha256 = "9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a")
+        app.modelManager.file(model).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 11_500_000_000; availMem = 4_500_000_000 })
+        val port = Mortal(); val store = AcceleratorStore(app)
+        val engine = LlamaEngine(app, app.modelManager, store, app.care, { 65_536 }, port)
+        val request = ChatRequest(1, 2, "sys", emptyList(), "Compte")
+        // Une mort à l’ouverture, puis une en pleine réponse : le texte reste entier, sans doublon.
+        port.dieAt = mutableListOf(-1, 3)
+        val text = StringBuilder(); engine.reply(model, request).collect { text.append(it) }
+        assertEquals("un deux trois quatre cinq ", text.toString())
+        assertEquals(listOf("65536", "65536", "32768"), port.opened)
+        assertEquals(2, store.incidents().size); assertTrue(store.incidents().first().contains("opencl"))
+        // Mort au repos : la question suivante rouvre le moteur.
+        port.alive = false; port.place = 0; text.clear()
+        engine.reply(model, request.copy(tail = 2, reply = 4)).collect { text.append(it) }
+        assertEquals("un deux trois quatre cinq ", text.toString()); assertFalse(engine.status.value.reused)
+        // Un choix explicite de taille efface les échecs.
+        store.uncap(); assertFalse(store.avoided(model.id, "P65536")); engine.release()
     }
 
     @Test fun charactersSplitBetweenTokensAreJoined() {

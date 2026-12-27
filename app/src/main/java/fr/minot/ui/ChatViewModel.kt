@@ -303,7 +303,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     if(bytes==null) { note(file.name+" est introuvable."); continue }
                     if(file.kind==Kind.DOCUMENT) {
                         val pages=Pages.decode(bytes)
-                        val share=room/prompt.files.size
+                        val share=(if(chunks(pages).sumOf { c -> c.text.length }*prompt.files.size<=rooms.whole) rooms.whole else room)/prompt.files.size
                         val notes=if(prompt.files.size==1 && wantsAll(input)) digest(file,pages,room,if(!fast) 6 else if(exact) 12 else 40) else null
                         if(notes!=null) { body.append("Notes prises sur tout le document « ").append(file.name).appendLine(" » :").appendLine(notes.first.take(room)).appendLine("Fin des notes."); note(notes.second) }
                         else body.appendLine(documentPrompt(file.name,pages,input,share,sense(file,pages,input,share))).also { if(chunks(pages).sumOf { c -> c.text.length }<=share) whole+=file.key }
@@ -337,6 +337,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     if(thought.length<12_000) thought.append(piece)
                     if(answer.isEmpty()) mutable.update { it.copy(webStatus="Minot réfléchit… ${thought.length/6} mots") }
                 },onRead={ done,all ->
+                    if(all>4000) { if(done<all) Reading.show(app,done*100/all) else Reading.hide(app) }
                     if(all>1500) mutable.update { it.copy(webStatus=if(done<all) "Minot lit… ${done*100/all} % de ${all/1000}\u00a0000 tokens" else null) }
                 },documents=whole)
                 engine.reply(model,request).collect { chunk ->
@@ -357,6 +358,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 failed=true
                 mutable.update { it.copy(error="Le moteur local ne fonctionne pas sur cet appareil.") }
             } finally {
+                Reading.hide(app)
                 show(pending)
                 publish()
                 mutable.update { it.copy(loading=false,replying=false,webStatus=null) }

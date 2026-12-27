@@ -70,6 +70,8 @@ interface ChatEngine {
     suspend fun once(system: String, prompt: String, maxOutputTokens: Int): String
     fun cancel()
     suspend fun release()
+    /** Android réclame de la mémoire pendant que Minot est en arrière-plan. */
+    suspend fun trim() = release()
     suspend fun bench(model: AiModel, accelerator: Accelerator): BenchResult
     fun candidates(model: AiModel): List<Accelerator>
 }

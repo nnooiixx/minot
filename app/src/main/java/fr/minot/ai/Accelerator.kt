@@ -49,7 +49,17 @@ class AcceleratorStore(context: Context) {
     /** Plus grande fenêtre permise pour ce modèle après un échec, ou 0. */
     fun cap(modelId: String): Int = preferences.getInt("window:$modelId", 0)
     fun cap(modelId: String, tokens: Int) = preferences.edit { putInt("window:$modelId", tokens) }
-    fun uncap() = preferences.edit { preferences.all.keys.filter { it.startsWith("window:") }.forEach(::remove) }
+    fun uncap() = preferences.edit { preferences.all.keys.filter { it.startsWith("window:") || it.startsWith("avoid:") }.forEach(::remove) }
+
+    private fun avoidKey(modelId: String, route: String) = "avoid:${fr.minot.BuildConfig.VERSION_CODE}:$modelId:$route"
+    /** Façons d’ouvrir un modèle long qui ont échoué. [lasting] : jusqu’à la prochaine version, sinon six heures. */
+    fun avoid(modelId: String, route: String, label: String, why: String, lasting: Boolean) = preferences.edit(commit = true) {
+        putLong(avoidKey(modelId, route), if (lasting) Long.MAX_VALUE else System.currentTimeMillis() + 6 * 3_600_000L)
+        val line = label + " : " + why.trim().take(700).ifEmpty { "sans explication" }
+        putString(INCIDENTS, (incidents() + line).takeLast(5).joinToString("\u0001"))
+    }
+    fun avoided(modelId: String, route: String) = preferences.getLong(avoidKey(modelId, route), 0) > System.currentTimeMillis()
+    fun incidents(): List<String> = preferences.getString(INCIDENTS, null)?.split('\u0001').orEmpty()
 
     // Refait à chaque version de Minot : une mise à jour du moteur peut corriger ou changer la précision.
     private fun precisionKey(modelId: String) = "precision:${fr.minot.BuildConfig.VERSION_CODE}:$modelId"
@@ -88,7 +98,7 @@ class AcceleratorStore(context: Context) {
     fun block(modelId: String, accelerator: Accelerator) =
         preferences.edit { putStringSet(BLOCKED, blockedKeys() + "$modelId:${accelerator.name}") }
 
-    fun unblockAll() = preferences.edit { remove(BLOCKED) }
+    fun unblockAll() = preferences.edit { remove(BLOCKED); preferences.all.keys.filter { it.startsWith("avoid:") }.forEach(::remove) }
 
     fun <T> guarded(modelId: String, accelerator: Accelerator, window: Int = 0, full: Boolean = false, action: () -> T): T {
         if (accelerator == Accelerator.CPU && window <= SMALL_WINDOW) return action()
@@ -104,6 +114,7 @@ class AcceleratorStore(context: Context) {
 
     private companion object {
         const val PENDING = "pending"
+        const val INCIDENTS = "incidents"
         const val PENDING_WINDOW = "pending_window"
         const val PENDING_FULL = "pending_full"
         const val ANSWERING = "answering"

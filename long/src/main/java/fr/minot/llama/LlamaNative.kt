@@ -1,9 +1,10 @@
 package fr.minot.llama
 
-/** Accès direct à llama.cpp. Un seul fil à la fois : LlamaEngine s’en charge. */
+/** Accès direct à llama.cpp. À n’appeler que depuis [LongService] : une erreur native arrête tout le processus. */
 object LlamaNative {
-    external fun nativeInit(folder: String): String
-    external fun nativeOpen(file: String, tokens: Int, gpu: Boolean, threads: Int): Long
+    external fun nativeGuard(crash: String)
+    external fun nativeInit(folder: String, gpu: Boolean): String
+    external fun nativeOpen(file: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long
     external fun nativeFork(handle: Long, tokens: Int, gpu: Boolean, threads: Int): Long
     external fun nativeClose(handle: Long)
     external fun nativeUsed(handle: Long): Int

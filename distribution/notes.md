@@ -1,13 +1,10 @@
-Minot 0.10.0 change de peau et passe à 128 000 tokens de contexte, environ un livre entier en mémoire.
+Minot 0.10.1 corrige les plantages du mode 128k.
 
-- **Tout est vert** — Nouvelle interface sur toutes les pages : bandes de couleur, pixels, angles nets, police Geist, en clair, sombre et noir.
-- **Nouveau Minot** — Une rainette dessinée de zéro. Elle respire, cligne des yeux, écoute, réfléchit, lit, cherche et parle avec toi. Touche-la.
-- **Nouvelle présentation** — Trois étapes : ton prénom, le modèle conseillé pour ton téléphone, ce qui reste privé. À revoir dans Réglages, À propos.
-- **Plus direct** — Touche le nom du modèle pour en changer sans quitter la discussion. Le « + » regroupe photo, document et bibliothèque. Les réglages sont rangés par rubriques, la mémoire en trois onglets.
-- **Appel plein écran** — Une houle de pixels suit ta voix, puis celle de Minot.
-- **Nouveaux modèles 128k** — « Gemma 4 E4B 128k » (4,6 Go, pour 12 Go de mémoire) et « Gemma 4 E2B 128k » (2,8 Go, pour 8 Go). Ils utilisent un second moteur, llama.cpp, qui demande bien moins de mémoire pour les longs contextes.
-- **Documents entiers** — Avec un modèle 128k, un document d’une centaine de pages est donné en une fois au modèle. Les questions suivantes répondent sans le relire.
-- **Lecture visible** — Minot affiche sa progression quand il lit un long texte. Tu peux l’arrêter sans perdre la discussion.
-- **Taille au choix** — 16k, 32k, 64k ou 128k dans la fiche du modèle. Si le téléphone n’y arrive pas, Minot réduit tout seul.
+- **Minot ne se ferme plus** — Le moteur 128k tourne maintenant dans un processus séparé. S’il s’arrête, Minot reste ouvert, relance le moteur autrement et reprend la réponse là où elle en était.
+- **Beaucoup moins de mémoire** — 128 000 tokens demandent environ 1,3 Go en mode économe, contre 5 à 6 Go estimés sur GPU dans la bêta précédente. C’était la cause la plus probable des plantages.
+- **Choix prudent** — Minot regarde la mémoire libre avant de charger le modèle, puis prend le mode le plus rapide qui tient. Un mode qui a échoué n’est pas retenté en boucle.
+- **Moteur bloqué** — Un calcul qui ne répond plus est arrêté et repris automatiquement.
+- **Lecture en arrière-plan** — Une longue lecture continue si tu changes d’application, avec une notification.
+- **Rapport utile** — Réglages, Moteur, Performances, « Partager un rapport technique » indique pourquoi le moteur s’est arrêté, sans aucune discussion.
 
-**À savoir** — Ces modèles ne voient pas les images : garde Gemma 4 E4B pour les photos. Lire 100 000 tokens prend plusieurs minutes et chauffe le téléphone. Cette version et le moteur 128k n’ont pas encore été essayés sur un vrai téléphone.
+**À savoir** — Sur la plupart des téléphones de 12 Go, le mode 128k utilise le processeur : c’est sûr mais plus lent. La première lecture d’un document d’une centaine de pages peut prendre de longues minutes. Les plantages ont été simulés, pas encore reproduits sur un vrai téléphone.

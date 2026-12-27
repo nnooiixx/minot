@@ -28,12 +28,13 @@ open class MinotApplication : Application() {
     val care by lazy { DeviceCare(this) }
     val accelerators by lazy { AcceleratorStore(this).also { it.recover(starved()) } }
     open val engine: ChatEngine by lazy { settings.let { s ->
-        Engines(LiteRtEngine(this, modelManager, accelerators, care) { s.options.value.window }, LlamaEngine(this, modelManager, accelerators, care) { s.options.value.window }, scope)
+        Engines(LiteRtEngine(this, modelManager, accelerators, care) { s.options.value.window }, LlamaEngine(this, modelManager, accelerators, care, { s.options.value.window }), scope)
     } }
+    private val guest by lazy { runCatching { File("/proc/self/cmdline").readText().trimEnd('\u0000').endsWith(":long") }.getOrDefault(false) }
     /** Vrai si Android a arrêté Minot la dernière fois faute de mémoire, ou si le moteur a planté. */
     private fun starved(): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 30) return false
-        val last = runCatching { getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() }.getOrNull()
+        val last = runCatching { getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 8).firstOrNull { it.processName == packageName } }.getOrNull()
         return last?.reason in setOf(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_SIGNALED)
     }
     val downloads by lazy { Downloads(this) }
@@ -69,11 +70,13 @@ open class MinotApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // Le processus du moteur long partage cette classe mais ne possède rien de tout cela.
+        if (guest) return
         // En arrière-plan, Android réclame de la mémoire : mieux vaut décharger que se faire arrêter.
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             whisper.release()
             embedder.release()
-            scope.launch { engine.release() }
+            scope.launch { engine.trim() }
         }
     }
 }
