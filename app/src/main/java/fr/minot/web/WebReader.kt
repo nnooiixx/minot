@@ -15,7 +15,20 @@ import kotlin.coroutines.resumeWithException
 
 internal data class ReadResult(val pages:List<Source>,val notice:String?=null)
 
-internal class Refused : IOException("Page indisponible")
+/** Le site a répondu, mais pas avec la page. [code] est la réponse HTTP, si elle est connue. */
+internal class Refused(val code:Int?=null) : IOException("Page indisponible")
+
+/** Cause d’un échec, dite simplement. */
+internal fun why(e:Exception):String = when {
+    e is Refused && e.code in listOf(404,410) -> "cette page n’existe pas"
+    e is Refused && e.code!=null && e.code>=500 -> "le site est en panne (erreur ${e.code})"
+    e is Refused -> "le site refuse la lecture automatique"+(e.code?.let { " (réponse $it)" } ?: "")
+    e is UnknownHostException -> "adresse introuvable ou connexion absente"
+    e is java.io.InterruptedIOException -> "pas de réponse à temps"
+    e is javax.net.ssl.SSLException -> "connexion sécurisée impossible"
+    e is java.net.SocketException -> "connexion impossible"
+    else -> "contenu illisible"
+}
 
 /** Services qui ne renvoient pas une page HTML : API de recherche et icônes. */
 internal interface WebServices {
@@ -42,7 +55,7 @@ internal class WebReader(
         api?.braveKey?.let { key -> add(Engine("Brave") { q -> bravePages(api.json(braveSearch(q),mapOf("X-Subscription-Token" to key))) }) }
         add(Engine("DuckDuckGo") { q -> found(request(searchPage(q))) })
         add(Engine("DuckDuckGo Lite") { q -> found(request(litePage(q))) })
-        if(api!=null) add(Engine("Wikipédia") { q -> wikipediaPages(api.json(wikipediaSearch(q))) })
+        if(api!=null) add(Engine("Wikipédia") { q -> wikipediaPages(api.json(wikipediaSearch(encyclopediaTerms(q)))) })
     }
 
     private fun found(doc:Document):List<HttpUrl> {
@@ -54,10 +67,12 @@ internal class WebReader(
         when(val route=plan(input)) {
             is WebPlan.Invalid -> ReadResult(emptyList(),route.reason)
             is WebPlan.Pages -> {
-                val sources=pages(route.urls,input,report)
+                val failures=java.util.concurrent.ConcurrentHashMap<String,String>()
+                val sources=pages(route.urls,input,report,failures)
+                val causes=failures.entries.joinToString(" ; ") { it.key+" : "+it.value }
                 ReadResult(sources,when {
-                    sources.isEmpty()->"Aucun texte accessible. Vérifie ta connexion ou essaie une autre page publique."
-                    sources.size<route.urls.size->"Certaines pages n’ont pas pu être lues."
+                    sources.isEmpty()->"Lecture impossible. $causes."
+                    sources.size<route.urls.size->"Certaines pages n’ont pas pu être lues. $causes."
                     else->null
                 })
             }
@@ -67,26 +82,28 @@ internal class WebReader(
 
     private suspend fun search(query:String, report:(String)->Unit):ReadResult {
         var tried=0
+        val failures=linkedMapOf<String,String>()
         for(engine in engines()) {
-            if((resting[engine.name] ?: 0L)>clock()) continue
+            if((resting[engine.name] ?: 0L)>clock()) { failures[engine.name]="en pause après un refus"; continue }
             report("Recherche avec "+engine.name+"…")
             val links=try { engine.search(query) }
                 catch(c:CancellationException) { throw c }
-                catch(_:Refused) { resting[engine.name]=clock()+REST; emptyList() }
-                catch(_:Exception) { emptyList() }
+                catch(e:Refused) { resting[engine.name]=clock()+REST; failures[engine.name]=why(e); emptyList() }
+                catch(e:Exception) { failures[engine.name]=why(e); emptyList() }
             tried+=links.size
             val sources=pages(links,query,report).filter { relevant(it,query) }
             if(sources.isEmpty()) continue
             val notes=listOfNotNull(
-                if(engine.name=="Wikipédia") "Les autres moteurs n’ont pas répondu : résultats de Wikipédia uniquement." else null,
+                if(engine.name=="Wikipédia") "Les autres moteurs n’ont pas répondu : résultats de Wikipédia uniquement."+(if(recent(query)) " Elle ne donne pas les informations du jour." else "") else null,
                 if(sources.size<links.size) "Certaines pages n’ont pas pu être lues ou ne parlaient pas du sujet." else null)
             return ReadResult(sources,notes.joinToString(" ").ifBlank { null })
         }
         return ReadResult(emptyList(),if(tried>0) "Les pages trouvées ne répondent pas à la question. Essaie d’autres mots ou un lien direct."
-            else "Recherche indisponible. Essaie dans ton navigateur, puis partage un lien HTTPS avec Minot.")
+            else if(failures.isEmpty()) "Aucun résultat. Essaie d’autres mots."
+            else "Recherche indisponible. "+failures.entries.joinToString(" ; ") { it.key+" : "+it.value }+". Tu peux donner l’adresse d’un site, ou ajouter une clé Brave dans Réglages.")
     }
 
-    private suspend fun pages(links:List<HttpUrl>, question:String, report:(String)->Unit):List<Source> = coroutineScope {
+    private suspend fun pages(links:List<HttpUrl>, question:String, report:(String)->Unit, failures:MutableMap<String,String> = java.util.concurrent.ConcurrentHashMap()):List<Source> = coroutineScope {
         report(if(links.size==1)"Lecture de la page…" else "Lecture des pages…")
         links.map { url ->
             async {
@@ -94,13 +111,14 @@ internal class WebReader(
                     val doc=request(url)
                     val page=publicUrl(doc.location()) ?: return@async null
                     val icon=iconOf(doc,page)
-                    val source=extract(doc,page,question) ?: return@async null
+                    val source=extract(doc,page,question)
+                    if(source==null) { failures[url.host]="aucun texte lisible sans JavaScript, ou vérification anti-robot"; return@async null }
                     val image=icon?.let { address -> withTimeoutOrNull(2500) {
                         try { services?.icon(address) } catch(c:CancellationException) { throw c } catch(_:Exception) { null }
                     } }
                     source.copy(icon=image)
                 } catch(c:CancellationException){ throw c }
-                  catch(_:Exception){ null }
+                  catch(e:Exception){ failures[url.host]=why(e); null }
             }
         }.awaitAll().filterNotNull().distinctBy {it.url}
     }
@@ -126,8 +144,8 @@ internal class HttpPages(
     override val braveKey get()=key()
     private val safeDns=object: Dns {
         override fun lookup(hostname:String):List<java.net.InetAddress> {
-            val addresses=Dns.SYSTEM.lookup(hostname)
-            if(addresses.isEmpty() || !addresses.all(::routable))throw UnknownHostException("Adresse non publique")
+            val addresses=reachable(Dns.SYSTEM.lookup(hostname))
+            if(addresses.isEmpty())throw UnknownHostException("Adresse non publique")
             return addresses
         }
     }
@@ -138,7 +156,7 @@ internal class HttpPages(
             .followRedirects(false)
             .followSslRedirects(false)
             .cookieJar(CookieJar.NO_COOKIES)
-            .retryOnConnectionFailure(false)
+            .retryOnConnectionFailure(true) // essaie aussi les autres adresses du site, IPv6 puis IPv4
             .connectTimeout(5,TimeUnit.SECONDS)
             .readTimeout(7,TimeUnit.SECONDS)
             .callTimeout(12,TimeUnit.SECONDS)
@@ -164,7 +182,7 @@ internal class HttpPages(
                 try {
                     val payload=response.use { res ->
                         if(res.isRedirect) return@use Payload(next=res.header("Location") ?: throw IOException("Redirection invalide"))
-                        if(res.code!=200)throw Refused()
+                        if(res.code!=200)throw Refused(res.code)
                         val body=res.body
                         val media=body.contentType() ?: throw IOException("Type de page inconnu")
                         val type=(media.type+"/"+media.subtype).lowercase()
@@ -216,5 +234,5 @@ internal class HttpPages(
         if(payload.next!=null || payload.type=="image/svg+xml" || payload.bytes.size<40) return null
         return okio.ByteString.of(*payload.bytes).base64()
     }
-    private companion object { const val AGENT="Minot/0.6 (Android; +https://github.com/nnooiixx/minot)" }
+    private companion object { val AGENT="Minot/"+fr.minot.BuildConfig.VERSION_NAME+" (Android; +https://github.com/nnooiixx/minot)" }
 }

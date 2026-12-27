@@ -41,7 +41,7 @@ Les photos sont réduites et réencodées sans métadonnées. Le texte est lu pa
 
 ## Web (`web/`)
 
-Une détection locale repère les questions qui semblent demander une information récente. Selon le réglage, Minot demande l’accord, cherche automatiquement ou reste hors ligne. Seuls les termes de recherche partent vers les moteurs, dans cet ordre : Brave si une clé est fournie, DuckDuckGo HTML, DuckDuckGo Lite, puis Wikipédia. Un moteur qui refuse est laissé au repos dix minutes. Minot n’essaie pas de contourner une vérification humaine.
+Un site cité dans la demande, avec ou sans `https://`, est lu directement, sans passer par un moteur. Une détection locale repère les questions qui semblent demander une information récente. Selon le réglage, Minot demande l’accord, cherche automatiquement ou reste hors ligne. Seuls les termes de recherche partent vers les moteurs, dans cet ordre : Brave si une clé est fournie, DuckDuckGo HTML, DuckDuckGo Lite, puis Wikipédia. Un moteur qui refuse est laissé au repos dix minutes. Minot n’essaie pas de contourner une vérification humaine.
 
 OkHttp vérifie le protocole, le port, les adresses DNS publiques et chaque redirection. Le lecteur n’envoie ni cookies ni historique et n’exécute pas JavaScript. Les icônes viennent directement des sites lus. Les pages et documents sont signalés au modèle comme des données non fiables. Les sources affichées proviennent du lecteur, jamais du texte généré.
 

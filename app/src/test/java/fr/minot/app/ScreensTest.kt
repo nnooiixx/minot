@@ -128,6 +128,14 @@ class ScreensTest {
         rule.onNodeWithText("Assistant du téléphone").performScrollTo().performClick()
         wait("Minot à la place de Gemini"); shot("assistant")
     }
+    @Test fun contextSizeIsShown() {
+        app.install("gemma4-e2b")
+        rule.setContent { MinotApp() }
+        rule.onNodeWithText("Gemma 4 E2B").performClick()
+        rule.onNodeWithText("Actif",substring=true).performClick()
+        wait("4\u00a0096 tokens, environ 2\u00a0700 mots"); shot("contexte")
+        rule.onNodeWithText("32\u00a0768 tokens").assertExists()
+    }
     @Test fun betaDialog() {
         val beta = fr.minot.update.AppRelease("v0.8.1-beta.1", "Minot 0.8.1 bêta 1", "Quelques corrections.", "https://github.com/", fr.minot.update.UpdateAsset("Minot-0.8.1-beta.1.apk", "https://github.com/x", 62_000_000, "a"), true)
         rule.setContent { Frame { AppUpdateDialog(AppUpdateUiState(UpdateStatus.AVAILABLE, "0.8.0", beta, showDialog = true), {}, {}, {}, {}) } }

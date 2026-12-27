@@ -191,6 +191,48 @@ class WebTest {
         assertTrue(source.excerpt.contains("(p. 2) Le budget"))
     }
 
+    @Test fun aSiteInsideASentenceIsOpened() {
+        fun sites(text:String)=(plan(text) as? WebPlan.Pages)?.urls?.map { it.toString() }
+        assertEquals(listOf("https://techwatchalert.com/"),sites("regarde techwatchalert.com"))
+        assertEquals(listOf("https://techwatchalert.com/"),sites("Techwatchalert.com, tu en penses quoi ?"))
+        assertEquals(listOf("https://www.service-public.fr/aides"),sites("Va voir www.service-public.fr/aides."))
+        assertEquals(listOf("https://site.xyz/page"),sites("Lis site.xyz/page"))
+        assertEquals(listOf("https://a-b.co.uk/","https://lemonde.fr/"),sites("Compare a-b.co.uk et lemonde.fr"))
+        for(text in listOf("Ouvre notes.txt","écris à lea@example.com","Il est tard.Je rentre","C’est fini.de toute façon","version 3.5","main.py plante","météo à Marseille","a.b")) assertNull(text,sites(text))
+        assertTrue(needsWeb("regarde techwatchalert.com",2026))
+        assertFalse(needsWeb("Traduis « visite lemonde.fr » en anglais",2026))
+        val page=Source("Accueil","https://techwatchalert.com/","Un texte")
+        assertTrue(asQuestion("regarde techwatchalert.com",listOf(page)).endsWith("résume les informations principales."))
+        assertTrue(asQuestion("regarde techwatchalert.com et donne le prix",listOf(page)).endsWith("donne le prix"))
+    }
+
+    @Test fun mobileNetworksReachIpv4SitesThroughNat64() {
+        fun nat(a:Int,b:Int,c:Int,d:Int)=InetAddress.getByAddress(byteArrayOf(0,0x64,0xff.toByte(),0x9b.toByte(),0,0,0,0,0,0,0,0,a.toByte(),b.toByte(),c.toByte(),d.toByte()))
+        assertTrue(routable(nat(52,142,124,215)))
+        for(ip in listOf(nat(10,0,0,1),nat(127,0,0,1),nat(192,168,1,1),nat(169,254,169,254))) assertFalse(routable(ip))
+        val public=InetAddress.getByName("1.1.1.1")
+        assertEquals(listOf(public),reachable(listOf(InetAddress.getByName("10.0.0.1"),public)))
+    }
+
+    @Test fun failuresSayWhy() = runBlocking {
+        val refused=WebReader { throw Refused(403) }.read("regarde techwatchalert.com").notice!!
+        assertTrue(refused,"techwatchalert.com : le site refuse la lecture automatique (réponse 403)" in refused)
+        assertTrue("connexion absente" in WebReader { throw java.net.UnknownHostException() }.read("Marseille").notice!!)
+        assertTrue("DuckDuckGo : pas de réponse à temps" in WebReader { throw java.net.SocketTimeoutException() }.read("Marseille").notice!!)
+        val fake=Fake(answers=mapOf("fr.wikipedia.org" to """{"query":{"search":[{"title":"Marseille"}]}}"""))
+        val late=WebReader(fake) { u -> if(u.host.endsWith("duckduckgo.com")) throw Refused(202) else Jsoup.parse(simple,u.toString()) }
+        assertTrue("informations du jour" in late.read("météo Marseille").notice!!)
+        assertFalse("informations du jour" in late.read("Vieux-Port Marseille").notice!!)
+        assertEquals("maire Marseille",encyclopediaTerms("Qui est le maire de Marseille ?"))
+    }
+
+    @Test fun aPageThatNeedsJavaScriptStillGivesItsDescription() {
+        val page=publicUrl("https://site.fr/")!!
+        val about="Le site qui suit les mises à jour de tes logiciels."
+        val doc=Jsoup.parse("""<title>Site</title><meta name="description" content="$about"><div id="root"></div>""",page.toString())
+        assertEquals(about,extract(doc,page,"regarde site.fr")!!.excerpt)
+    }
+
     // Only on CI. Report external availability separately from deterministic test assertions.
     @Test fun liveConnectivityReport() {
         if(System.getenv("MINOT_WEB_CHECK")!="1")return

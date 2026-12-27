@@ -1,8 +1,9 @@
-Minot 0.8 devient l’assistant de ton téléphone et choisit le bon modèle.
+Minot 0.8.1 répare le Web et affiche la taille du contexte.
 
-- **Assistant du téléphone** — Dans **Réglages → Assistant du téléphone**, choisis Minot à la place de Gemini. Un appui long sur le bouton latéral ouvre la conversation vocale. Minot ne lit pas ton écran.
-- **Choix automatique du modèle** — Avec plusieurs modèles installés, active-le dans **Modèles**. Le petit répond vite, le grand prend les demandes complexes, un modèle Vision lit les photos. Minot évite les rechargements inutiles et ménage un téléphone chaud.
-- **Bêtas dans les mises à jour** — Active **Proposer aussi les bêtas** dans les réglages pour les télécharger depuis Minot. Chaque bêta s’installe à côté, avec ses propres données. Une sauvegarde permet de transférer tes discussions.
-- **Dictée locale pour Android** — Quand Minot est l’assistant, les applications compatibles peuvent dicter avec ton modèle Whisper.
+- **Sites cités dans une phrase** — « Regarde exemple.com » ouvre directement le site. Avant, Minot envoyait l’adresse à un moteur de recherche.
+- **4G et 5G** — Sur certains réseaux mobiles, Minot refusait à tort l’adresse de nombreux sites. Il les ouvre maintenant, et essaie une autre adresse si la première ne répond pas.
+- **Sites qui demandent JavaScript** — Minot lit au moins le résumé fourni par le site.
+- **Messages plus clairs** — En cas d’échec, Minot dit pourquoi : site introuvable, lecture refusée ou réponse trop lente. Un bouton ouvre la page dans ton navigateur.
+- **Taille du contexte** — La fiche d’un modèle installé indique combien de texte l’IA garde en tête.
 
-**Limites connues** — Le bouton latéral dépend des réglages Samsung et doit être confirmé sur un vrai téléphone, comme la vitesse, le GPU et le micro. Un appui sur le bouton demande de déverrouiller le téléphone.
+**Limite connue** — DuckDuckGo bloque parfois les recherches automatiques. Minot passe alors à Wikipédia, qui ne connaît ni la météo ni l’actualité du jour. Une clé Brave Search, dans les réglages, évite ce blocage.

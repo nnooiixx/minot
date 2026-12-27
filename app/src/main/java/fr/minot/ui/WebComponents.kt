@@ -115,7 +115,11 @@ internal fun WebSources(message:ChatMessage, focus:Int=0, compare:(()->Unit)?=nu
     val touch=rememberTouch()
     val sources=message.sources
     val browser=remember(message.text,sources.isEmpty()) {
-        if(sources.isEmpty()) (plan(message.text) as? WebPlan.Search)?.let {searchPage(searchTerms(it.query),true).toString()} else null
+        if(sources.isNotEmpty()) null else when(val route=plan(message.text)) {
+            is WebPlan.Search -> "Chercher dans le navigateur" to searchPage(searchTerms(route.query),true).toString()
+            is WebPlan.Pages -> "Ouvrir dans le navigateur" to route.urls.first().toString()
+            is WebPlan.Invalid -> null
+        }
     }
     var expanded by remember(message.id) { mutableIntStateOf(-1) }
     LaunchedEffect(focus) { if(focus>0) expanded=(focus-1)%100 }
@@ -132,7 +136,7 @@ internal fun WebSources(message:ChatMessage, focus:Int=0, compare:(()->Unit)?=nu
         message.notice?.let {
             Text(it,style=fonts.bodyMedium,color=colors.onSurfaceVariant)
         }
-        if(browser!=null)TextButton(onClick={openPage(context,browser)}) { Text("Chercher dans le navigateur") }
+        if(browser!=null)TextButton(onClick={openPage(context,browser.second)}) { Text(browser.first) }
         sources.forEachIndexed { index,source ->
             val open=expanded==index
             Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)

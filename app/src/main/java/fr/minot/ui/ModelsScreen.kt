@@ -20,6 +20,8 @@ import fr.minot.ai.AiModel
 import fr.minot.ai.ModelRole
 import androidx.compose.ui.platform.LocalContext
 import fr.minot.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal fun AiModel.picture() = when {
     role==ModelRole.TRANSCRIPTION -> Sprite.MIC
@@ -144,6 +146,10 @@ private fun ModelRow(item:ModelUiState,open:()->Unit,pause:()->Unit) {
     }
 }
 
+private fun count(value:Int)=String.format(java.util.Locale.FRANCE,"%,d",value).replace('\u202f','\u00a0')
+/** Un token vaut environ deux tiers de mot en français. */
+internal fun contextSize(tokens:Int)=count(tokens)+" tokens, environ "+count(tokens*2/3/100*100)+" mots"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Unit,
@@ -172,6 +178,15 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
                 style=fonts.bodyLarge,color=colors.onSurfaceVariant)
             Info("Stockage",formatBytes(m.sizeBytes))
             Info("Mémoire conseillée",formatBytes(m.recommendedRamBytes))
+            if(m.role==ModelRole.CONVERSATION) {
+                val app=LocalContext.current.applicationContext as fr.minot.MinotApplication
+                val size by produceState<Pair<Int,Int>?>(null,m.id,item.downloaded) {
+                    value=if(item.downloaded) withContext(Dispatchers.IO) { app.engine.contextTokens(m) to app.engine.maxTokens(m) } else null
+                }
+                Info("Contexte",size?.let { contextSize(it.first) } ?: if(item.downloaded) "Lecture…" else "Affiché après le téléchargement")
+                size?.takeIf { it.second>it.first }?.let { Info("Maximum du modèle",count(it.second)+" tokens") }
+                if(size!=null) Text("Le contexte, c’est ce que l’IA garde en tête : tes messages, ses réponses, les documents et les pages web. Au-delà, Minot résume le début.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+            }
             Info("Format",m.format)
             Info("Source",m.repoId.ifBlank {m.source})
             item.error?.let { Text(it,color=colors.error,style=fonts.bodyMedium) }

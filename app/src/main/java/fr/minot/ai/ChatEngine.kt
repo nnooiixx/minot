@@ -42,6 +42,8 @@ data class BenchResult(
 interface ChatEngine {
     val status: StateFlow<EngineStatus>
     fun contextTokens(model: AiModel): Int
+    /** Maximum annoncé par le fichier du modèle, ou 0 s’il est inconnu. Minot en utilise moins pour ménager la mémoire. */
+    fun maxTokens(model: AiModel): Int = 0
     fun seesImages(model: AiModel): Boolean
     suspend fun load(model: AiModel, vision: Boolean = false)
     fun reply(model: AiModel, request: ChatRequest): Flow<String>
@@ -101,6 +103,7 @@ class LiteRtEngine(
         val known = if (manager.isDownloaded(model)) facts(model).tokens else 0
         return if (model.soc != null) known.takeIf { it > 0 } ?: 1280 else known.coerceIn(CONTEXT, 8192)
     }
+    override fun maxTokens(model: AiModel) = if (manager.isDownloaded(model)) facts(model).tokens else 0
     override fun seesImages(model: AiModel) = manager.isDownloaded(model) && facts(model).vision
     override fun candidates(model: AiModel): List<Accelerator> =
         acceleratorPlan(model.soc != null, facts(model).gpu, null, emptySet())

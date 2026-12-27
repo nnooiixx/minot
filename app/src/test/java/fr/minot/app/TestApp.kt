@@ -20,6 +20,7 @@ class FakeEngine : ChatEngine {
     var failure: Exception? = null
     var gate: CompletableDeferred<Unit>? = null
     override fun contextTokens(model: AiModel) = 4096
+    override fun maxTokens(model: AiModel) = 32768
     override fun seesImages(model: AiModel) = vision
     override fun candidates(model: AiModel) = listOf(Accelerator.GPU, Accelerator.CPU)
     override suspend fun load(model: AiModel, vision: Boolean) { status.value = EngineStatus(model.id, Accelerator.GPU) }
