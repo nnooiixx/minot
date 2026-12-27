@@ -26,16 +26,17 @@ internal fun BackupSection(app: MinotApplication) {
     var restoring by rememberSaveable { mutableStateOf(false) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { if (it != null) { restoring = false; target = it.toString() } }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) { restoring = true; target = it.toString() } }
-    Caption("Sauvegarde")
+    Heading("Sauvegarde")
     Text("Pour changer de téléphone sans perdre tes discussions. Le fichier est chiffré avec ton mot de passe. Les modèles et les jetons n’y sont pas.",
         style = fonts.bodySmall, color = colors.onSurfaceVariant)
-    OptionRow(Glyph.DOWNLOAD, "Créer une sauvegarde", "Discussions, photos, documents, mémoire et réglages") {
+    Panel { OptionRow(Glyph.DOWNLOAD, "Créer une sauvegarde", "Discussions, photos, documents, mémoire et réglages") {
         if (!state.busy) create.launch("minot-" + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()) + ".minot")
     }
-    OptionRow(Glyph.REFRESH, "Restaurer une sauvegarde", "Complète ce qui est déjà sur ce téléphone") { if (!state.busy) open.launch(arrayOf("*/*")) }
+    Rule()
+    OptionRow(Glyph.REFRESH, "Restaurer une sauvegarde", "Complète ce qui est déjà sur ce téléphone") { if (!state.busy) open.launch(arrayOf("*/*")) } }
     state.message?.let {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (state.busy) Loader(18.dp)
             Text(it, style = fonts.bodyMedium, color = if (state.failed) colors.error else colors.secondary)
         }
     }

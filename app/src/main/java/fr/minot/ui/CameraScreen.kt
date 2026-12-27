@@ -9,7 +9,6 @@ import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,8 +61,8 @@ fun CameraScreen(taken: (ByteArray) -> Unit, close: () -> Unit) {
         Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { Action(Glyph.CLOSE, "Fermer l’appareil photo", tint = Color.White, fill = Color.Black.copy(.5f), perform = close) }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(28.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(78.dp).clip(CircleShape).border(5.dp, Color.White, CircleShape).padding(10.dp).clip(CircleShape)
-                .background(if (busy) Color.Gray else Color(0xFFFF6224)).clickable(enabled = allowed && !busy && problem == null, onClickLabel = "Prendre la photo", role = Role.Button) {
+            Box(Modifier.size(78.dp).clip(androidx.compose.material3.MaterialTheme.shapes.large).border(5.dp, Color.White, androidx.compose.material3.MaterialTheme.shapes.large).padding(10.dp).clip(androidx.compose.material3.MaterialTheme.shapes.large)
+                .background(if (busy) Color.Gray else fr.minot.ui.theme.Leaf).clickable(enabled = allowed && !busy && problem == null, onClickLabel = "Prendre la photo", role = Role.Button) {
                     busy = true
                     touch.confirm()
                     capture.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {

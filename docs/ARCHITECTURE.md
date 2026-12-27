@@ -58,3 +58,9 @@ Trois services sont exigés par Android. `MinotAssistant` et `MinotSessions` son
 ## Entrées Android
 
 Le widget et les raccourcis passent par un alias non exporté : une autre application ne peut pas ouvrir le micro. Les partages acceptent un lien, des images, un PDF, un document Word ou du texte, et attendent toujours un appui sur **Envoyer**.
+
+## Interface
+
+`Theme.kt` porte les couleurs, les cinq bandes vertes (`Bands`) et les polices Geist. `MinotComponents.kt` regroupe les boutons, champs, panneaux et choix, et `Field.kt` les décors animés (horizon, houle, barre de progression, transitions).
+
+`Frog.kt` dessine la rainette sans image : `aim` vise une posture selon l’humeur et le temps, `frog` la convertit en grille de 36 × 33 pixels. `Mascot` lisse le passage d’une posture à l’autre, à 30 images par seconde. Si les animations sont coupées, `stillPose` donne une posture fixe. Le widget et l’icône viennent de la même grille.

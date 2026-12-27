@@ -54,7 +54,7 @@ internal fun publishShortcuts(context: Context) {
     runCatching {
         ShortcutManagerCompat.setDynamicShortcuts(context, Quick.entries.mapIndexed { rank, kind ->
             ShortcutInfoCompat.Builder(context, "minot-${kind.name.lowercase()}").setActivity(main).setShortLabel(kind.label).setRank(rank)
-                .setIcon(IconCompat.createWithBitmap(spriteBitmap(kind.art, 144, 0xFF17171A.toInt()))).setIntent(quickIntent(context, kind)).build()
+                .setIcon(IconCompat.createWithBitmap(spriteBitmap(kind.art, 144, 0xFF0C1F14.toInt()))).setIntent(quickIntent(context, kind)).build()
         })
     }
 }

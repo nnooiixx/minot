@@ -7,7 +7,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -34,6 +34,7 @@ private enum class Page { Welcome, Chat, Models, Settings, Memory, Bench, Camera
 fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Unit={}) {
     val app=LocalContext.current.applicationContext as MinotApplication
     val prefs=app.settings.preferences
+    val ram=remember { android.app.ActivityManager.MemoryInfo().also { app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }.totalMem }
     val options by app.settings.options.collectAsStateWithLifecycle()
     val dark=if (options.theme==0) isSystemInDarkTheme() else options.theme>=2
     val activity=LocalActivity.current
@@ -60,6 +61,8 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
     var page by rememberSaveable { mutableStateOf(if (prefs.getBoolean("introduced",false)) Page.Chat else Page.Welcome) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    var section by rememberSaveable { mutableStateOf<Section?>(null) }
+    var curtain by remember { mutableStateOf<(()->Unit)?>(null) }
     val active=catalog.firstOrNull { it.selected && it.model.role==ModelRole.CONVERSATION }
     val dictation=catalog.firstOrNull { it.selected && it.model.role==ModelRole.TRANSCRIPTION }
     val drawer=rememberDrawerState(DrawerValue.Closed)
@@ -77,6 +80,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
     fun home() {
         prefs.edit { putBoolean("introduced",true) }
         detail=null
+        section=null
         page=Page.Chat
     }
     fun browse(index:Int, focus:String?=null) {
@@ -139,7 +143,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
         val duration=if(options.motion) 220 else 0
         Surface(Modifier.fillMaxSize(),color=colors.background) {
             if(calling.on) {
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Box(Modifier.fillMaxSize()) {
                     CallScreen(calling,chatState.ask,call::mouth,call::tap,call::mute,call::hangUp,{ agree,always -> chat.answerAsk(agree,always) },chatState.action,chat::answerAction)
                 }
                 BackHandler { call.hangUp() }
@@ -149,7 +153,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                 drawerState=drawer,
                 gesturesEnabled=(page==Page.Chat && mic.mode==Mic.Idle),
                 drawerContent={
-                    ModalDrawerSheet(drawerContainerColor=colors.background,modifier=Modifier.widthIn(max=340.dp).fillMaxWidth(.88f)) {
+                    ModalDrawerSheet(drawerContainerColor=colors.background,drawerShape=androidx.compose.ui.graphics.RectangleShape,modifier=Modifier.widthIn(max=340.dp).fillMaxWidth(.88f)) {
                         LibraryDrawer(chatState,busy,{ changeThread(it) },{ changeThread(null,true) },{ key ->
                             drafts.remove(key);chat.delete(key)
                         },{closeDrawer();page=Page.Shelf},{browse(0)},{closeDrawer();page=Page.Memory},{closeDrawer();page=Page.Settings},::closeDrawer)
@@ -162,23 +166,29 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                         targetState=page,
                         modifier=Modifier.widthIn(max=680.dp).fillMaxSize(),
                         transitionSpec={
-                            val dir=if(targetState==Page.Chat) -1 else 1
-                            (fadeIn(tween(duration)) + slideInHorizontally(tween(duration)){it*dir/13})
-                                .togetherWith(fadeOut(tween(duration/2)))
+                            val dir=if(targetState==Page.Chat || initialState==Page.Bench) -1 else 1
+                            if(!options.motion || initialState==Page.Welcome) EnterTransition.None togetherWith ExitTransition.None
+                            else (slideInHorizontally(spring(.9f,380f)) { it*dir/3 }+fadeIn(tween(duration))) togetherWith (slideOutHorizontally(spring(.95f,380f)) { -it*dir/6 }+fadeOut(tween(duration/2)))
                         }, label="écran"
                     ) { screen ->
                         when(screen) {
-                            Page.Welcome -> Welcome(active, {
-                                if(active!=null && !active.downloaded && !active.downloading) fetch(active.model)
-                                home()
-                            }, {browse(0)}, ::home)
+                            Page.Welcome -> Welcome(catalog,ram,remember { app.facts.firstName.orEmpty() },{ name,model ->
+                                if(name.isNotBlank()) app.facts.add("Prénom : "+name.trim())
+                                if(model!=null) {
+                                    if(!model.selected && !busy) { chat.unload();models.select(model.model) }
+                                    if(!model.downloaded && !model.downloading) fetch(model.model)
+                                }
+                                curtain=::home
+                            }) { browse(0) }
                             Page.Chat -> ChatPage(
                                 chat,if(calling.error!=null) chatState.copy(error=calling.error) else chatState,voice,mic,active,dictation,
                                 drafts[id].orEmpty(),{call.dismiss();drafts[id]=it},online,{online=it},
                                 ChatRoutes({ scope.launch { drawer.open() } }, {changeThread(null)},
                                     {browse(0)},{browse(3)}, {browse(1,dictation?.model?.id)},
                                     {active?.let { if(it.downloading) models.cancel(it.model) else fetch(it.model) } },
-                                    {page=Page.Camera},::talk,{page=Page.Shelf})
+                                    {page=Page.Camera},::talk,{page=Page.Shelf},{ changeThread(it) },{ item ->
+                                        if(!busy) { if(!item.selected) { chat.unload();models.select(item.model) }; app.settings.update { it.copy(auto=false) } }
+                                    }),catalog
                             )
                             Page.Models -> ModelsPage(models,catalog,tab,{tab=it},detail,{detail=it},busy,
                                 onUse={ item ->
@@ -189,8 +199,8 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                     if(item.model.id==chatState.loaded) chat.unload()
                                     models.delete(item.model)
                                 },fetch=::fetch,back=::home)
-                            Page.Settings -> SettingsPage(app,call,catalog,SettingsRoutes({page=Page.Memory},{page=Page.Bench},{browse(2)},updates::checkNow,
-                                if(chatState.loaded!=null && !busy) chat::unload else null,::home))
+                            Page.Settings -> SettingsPage(app,call,catalog,section,{section=it},SettingsRoutes({page=Page.Memory},{page=Page.Bench},{browse(2)},updates::checkNow,
+                                if(chatState.loaded!=null && !busy) chat::unload else null,::home,{page=Page.Welcome}))
                             Page.Memory -> MemoryPage(app,chatState.recent.size,busy,chat::deleteAll,::home)
                             Page.Shelf -> catalog.firstOrNull { it.model.role==ModelRole.MEANING }.let { m -> ShelfPage(app,m,{ m?.let { fetch(it.model) } },{ m?.let { models.cancel(it.model) } },::home) }
                             Page.Bench -> BenchPage(active?.takeIf { it.downloaded }?.model,busy) { page=Page.Settings }
@@ -199,15 +209,17 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                     }
                 }
             }
-            BackHandler(enabled=drawer.isOpen || page!=Page.Chat || mic.mode!=Mic.Idle) {
+            BackHandler(enabled=drawer.isOpen || page!=Page.Chat && page!=Page.Welcome || mic.mode!=Mic.Idle) {
                 when {
                     drawer.isOpen -> closeDrawer()
                     mic.mode!=Mic.Idle -> voice.cancel()
                     detail!=null -> detail=null
                     page==Page.Bench -> page=Page.Settings
+                    page==Page.Settings && section!=null -> section=null
                     else -> home()
                 }
             }
+            Curtain(curtain!=null,{ curtain?.invoke() }) { curtain=null }
             AppUpdateDialog(update,updates::dismiss,updates::startUpdate,updates::checkNow,updates::cancelDownload)
         }
         }

@@ -82,31 +82,31 @@ fun BenchPage(model: AiModel?, busy: Boolean, back: () -> Unit) {
     DisposableEffect(Unit) { onDispose { vm.stop() } }
     Column {
         Bar("Performances", back)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Caption("Moteur de calcul")
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Heading("Moteur de calcul")
             val choices = listOf(null, Accelerator.GPU, Accelerator.CPU)
             Choices(listOf("Auto", "GPU", "CPU"), choices.indexOf(state.preferred).coerceAtLeast(0)) { if (!busy && state.running == null) vm.prefer(choices[it]) }
             Text("Auto essaie le GPU puis revient au CPU en cas de problème. Le NPU sert uniquement aux modèles marqués NPU, proposés si ta puce est compatible.",
                 style = fonts.bodySmall, color = colors.onSurfaceVariant)
+            Panel { Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Fact("Puce", deviceSoc() ?: "Non communiquée")
             Fact("Température", when (vitals.thermal) { 0 -> "Normale"; 1 -> "Tiède"; 2 -> "Élevée"; 3 -> "Très élevée"; else -> "Critique" })
             Fact("Batterie", "${vitals.battery} %" + (if (vitals.charging) " · en charge" else "") + if (vitals.saver) " · économie d’énergie" else "")
-            Toggle("Préparer le modèle à l’avance", "Au lancement, sauf si la batterie est faible ou le téléphone chaud", options.preload) { on -> app.settings.update { it.copy(preload = on) } }
-            HorizontalDivider(color = colors.outlineVariant)
-            Caption("Test sur ce téléphone")
+            } }
+            Panel { Toggle("Préparer le modèle à l’avance", "Au lancement, sauf si la batterie est faible ou le téléphone chaud", options.preload) { on -> app.settings.update { it.copy(preload = on) } } }
+            Heading("Test sur ce téléphone")
             Text(model?.let { "Mesure la vitesse de ${it.name} avec chaque moteur. Compte une à trois minutes." } ?: "Télécharge un modèle de conversation pour lancer le test.", style = fonts.bodyMedium)
             state.results.forEach { result -> ResultCard(result, state.results.count { it.error == null } > 1 && fastest(state.results) == result.accelerator) }
             state.running?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Mascot(Modifier.size(44.dp), Mood.THINKING); Text("Mesure du ${it.label}…", style = fonts.titleMedium)
+                    Mascot(Modifier.size(74.dp), Mood.THINKING); Text("Mesure du ${it.label}…", style = fonts.titleMedium)
                 }
             }
             state.note?.let { Text(it, style = fonts.bodyMedium, color = colors.error) }
             if (state.running == null) Primary("Lancer le test", Glyph.GAUGE, model != null && !busy) { model?.let(vm::run) }
             else Primary("Arrêter après cette mesure", Glyph.STOP) { vm.stop() }
-            HorizontalDivider(color = colors.outlineVariant)
             val context = androidx.compose.ui.platform.LocalContext.current
-            OptionRow(Glyph.COPY, "Partager un rapport technique", "Vitesse, puce, température et voix. Aucune discussion.") { shareText(context, report(app, model, state.results)) }
+            Panel { OptionRow(Glyph.SHARE, "Partager un rapport technique", "Vitesse, puce, température et voix. Aucune discussion.") { shareText(context, report(app, model, state.results)) } }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -142,10 +142,15 @@ private fun ResultCard(result: BenchResult, best: Boolean) {
         }
         if (result.error != null) Text(result.error, style = fonts.bodyMedium, color = colors.onSurfaceVariant)
         else {
-            Fact("Lecture", number(result.prefill, 0) + " tok/s")
-            Fact("Génération", number(result.decode) + " tok/s")
+            Speed("Lecture", result.prefill, 1500.0); Speed("Génération", result.decode, 40.0)
             Fact("Première réponse", number(result.firstToken, 2) + " s")
             Fact("Chargement", number(result.load, 2) + " s")
         }
     }
+}
+
+/** Barre de vitesse, à l’échelle d’un très bon téléphone. */
+@Composable
+private fun Speed(name: String, value: Double, top: Double) = Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Fact(name, String.format(Locale.FRANCE, if (value < 100) "%.1f tok/s" else "%.0f tok/s", value)); Meter((value / top * 100).toInt().coerceIn(2, 100))
 }

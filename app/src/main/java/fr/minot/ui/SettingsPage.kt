@@ -1,8 +1,9 @@
 package fr.minot.ui
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,14 +20,23 @@ import fr.minot.MinotApplication
 import fr.minot.WebMode
 import fr.minot.assistant.*
 import fr.minot.memory.Secrets
+import fr.minot.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class SettingsRoutes(val memory: () -> Unit, val bench: () -> Unit, val storage: () -> Unit, val update: () -> Unit, val unload: (() -> Unit)?, val back: () -> Unit)
+class SettingsRoutes(val memory: () -> Unit, val bench: () -> Unit, val storage: () -> Unit, val update: () -> Unit, val unload: (() -> Unit)?, val back: () -> Unit, val intro: () -> Unit = {})
+
+enum class Section(val title: String, val detail: String, val glyph: Glyph) {
+    LOOK("Apparence", "Thème, animations, vibrations", Glyph.EYE),
+    VOICE("Voix", "Voix, vitesse, bouton latéral", Glyph.CALL),
+    WEB("Web", "Quand chercher, et avec quoi", Glyph.GLOBE),
+    ENGINE("Moteur", "Vitesse, stockage, licences", Glyph.BOLT),
+    ABOUT("À propos", "Mises à jour, confidentialité", Glyph.HEART),
+}
 
 @Composable
-fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiState>, go: SettingsRoutes) {
+fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiState>, section: Section?, open: (Section?) -> Unit, go: SettingsRoutes) {
     val options by app.settings.options.collectAsStateWithLifecycle()
     val voices by call.voices.collectAsStateWithLifecycle()
     var key by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -36,52 +46,82 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
     LaunchedEffect(Unit) { call.loadVoices() }
     DisposableEffect(Unit) { onDispose { call.closeVoices() } }
     Column {
-        Bar("Réglages", go.back)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.fillMaxWidth().height(114.dp).clip(RoundedCornerShape(22.dp))) {
-                Calanques(Modifier.fillMaxWidth().align(Alignment.BottomCenter).wrapContentHeight(unbounded = true, align = Alignment.Bottom))
-                Mascot(Modifier.size(70.dp).align(Alignment.Center), Mood.HAPPY)
+        Bar(section?.title ?: "Réglages", { if (section == null) go.back() else open(null) })
+        androidx.compose.animation.AnimatedContent(section, transitionSpec = {
+            val way = if (targetState == null) -1 else 1
+            if (!options.motion) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            else (slideInHorizontally(spring(.9f, 380f)) { it * way / 3 } + fadeIn()) togetherWith (slideOutHorizontally(spring(.95f, 380f)) { -it * way / 6 } + fadeOut())
+        }, label = "rubrique") { shown ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (shown) {
+                    null -> {
+                        Box(Modifier.fillMaxWidth().height(170.dp).clip(MaterialTheme.shapes.large), contentAlignment = Alignment.BottomCenter) { Horizon(Modifier.matchParentSize()); Mascot(Modifier.padding(bottom = 14.dp).size(112.dp), Mood.HAPPY, halo = colors.background) }
+                        Panel {
+                            Section.entries.forEachIndexed { i, s -> if (i > 0) Rule(); OptionRow(s.glyph, s.title, s.detail) { open(s) } }
+                            Rule()
+                            OptionRow(Glyph.LOCK, "Mémoire et données", "Souvenirs, rappels, sauvegarde", go.memory)
+                        }
+                        Caption("Minot " + BuildConfig.VERSION_NAME)
+                    }
+                    Section.LOOK -> {
+                        Heading("Thème")
+                        Choices(listOf("Auto", "Clair", "Sombre", "Noir"), options.theme) { mode -> app.settings.update { it.copy(theme = mode) } }
+                        if (options.theme == 3) Text("Noir absolu : sur un écran AMOLED, les pixels noirs sont éteints.", style = fonts.bodySmall, color = colors.onSurfaceVariant)
+                        Panel {
+                            Toggle("Animations", "Jusqu’à la fréquence maximale de l’écran", options.motion) { on -> app.settings.update { it.copy(motion = on) } }
+                            Rule()
+                            Toggle("Vibrations", null, options.haptics) { on -> app.settings.update { it.copy(haptics = on) } }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { listOf(Mood.HELLO, Mood.THINKING, Mood.HAPPY).forEach { Mascot(Modifier.size(92.dp), it) } }
+                    }
+                    Section.VOICE -> {
+                        var chosen by remember { mutableStateOf(isAssistant(context)) }
+                        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { chosen = isAssistant(context); onPauseOrDispose {} }
+                        Panel {
+                            OptionRow(Glyph.CALL, "Voix de Minot", voices?.let { all -> all.firstOrNull { it.id == options.voice }?.label ?: if (all.isEmpty()) "Aucune voix française hors ligne" else "Automatique" } ?: "Chargement…") { choosing = true }
+                            Rule()
+                            Text("Vitesse", Modifier.padding(top = 12.dp), style = fonts.titleMedium)
+                            Slider(options.rate, { value -> app.settings.update { it.copy(rate = value) } }, valueRange = .7f..1.5f, steps = 7, onValueChangeFinished = { call.preview(options.voice, options.rate) },
+                                colors = SliderDefaults.colors(thumbColor = Leaf, activeTrackColor = Leaf, inactiveTrackColor = colors.outlineVariant, activeTickColor = OnLeaf, inactiveTickColor = colors.outline))
+                            Rule()
+                            Toggle("Interrompre en parlant", "À désactiver si Minot s’interrompt lui-même", options.bargeIn) { on -> app.settings.update { it.copy(bargeIn = on) } }
+                        }
+                        Panel { OptionRow(Glyph.MIC, "Assistant du téléphone", if (chosen) "Minot s’ouvre avec le bouton latéral" else "Ouvrir Minot avec le bouton latéral") { if (!chosen) explaining = true else openAssistantSettings(context) } }
+                    }
+                    Section.WEB -> {
+                        Heading("Chercher sur le Web")
+                        Choices(WebMode.entries.map { it.label }, options.web.ordinal) { index -> app.settings.update { it.copy(web = WebMode.entries[index]) } }
+                        Text(when (options.web) {
+                            WebMode.NEVER -> "Minot ne cherche que si tu actives le bouton Web."
+                            WebMode.ASK -> "Si une question demande des informations récentes, Minot te propose de chercher."
+                            WebMode.AUTO -> "Minot cherche sans demander quand une question semble récente. Jamais dans une discussion privée."
+                        }, style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+                        Panel { OptionRow(Glyph.LOCK, "Clé Brave Search", "Facultatif : un moteur de plus, plus fiable") { key = Secrets.BRAVE to "Clé Brave Search" } }
+                    }
+                    Section.ENGINE -> Panel {
+                        OptionRow(Glyph.GAUGE, "Performances", "GPU, NPU et test de vitesse", go.bench)
+                        Rule()
+                        OptionRow(Glyph.DEVICE, "Stockage des modèles", formatBytes(list.sumOf { it.downloadedBytes }), go.storage)
+                        Rule()
+                        OptionRow(Glyph.LOCK, "Jeton Hugging Face", "Pour les modèles sous licence, comme Gemma 3") { key = Secrets.HUGGING_FACE to "Jeton Hugging Face" }
+                        go.unload?.let { Rule(); OptionRow(Glyph.PAUSE, "Libérer la mémoire", "Décharger le modèle actif", it) }
+                    }
+                    Section.ABOUT -> {
+                        Panel {
+                            OptionRow(Glyph.REFRESH, "Vérifier les mises à jour", "Minot " + BuildConfig.VERSION_NAME, go.update)
+                            Rule()
+                            Toggle("Proposer aussi les bêtas", "Versions de test, installées à côté de celle-ci", options.betas) { on -> app.settings.update { it.copy(betas = on) } }
+                            Rule()
+                            OptionRow(Glyph.TURN, "Revoir la présentation", null, go.intro)
+                        }
+                        Heading("Confidentialité")
+                        Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots à Brave (si tu as une clé), DuckDuckGo ou Wikipédia, puis Minot ouvre les pages trouvées. " +
+                            "Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+                        Caption("Police Geist, licence SIL OFL 1.1")
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
-            Caption("Apparence")
-            Choices(listOf("Auto", "Clair", "Sombre", "Noir"), options.theme) { mode -> app.settings.update { it.copy(theme = mode) } }
-            if (options.theme == 3) Text("Noir absolu : sur un écran AMOLED, les pixels noirs sont éteints.", style = fonts.bodySmall, color = colors.onSurfaceVariant)
-            Toggle("Animations", "Jusqu’à la fréquence maximale de l’écran", options.motion) { on -> app.settings.update { it.copy(motion = on) } }
-            Toggle("Vibrations", null, options.haptics) { on -> app.settings.update { it.copy(haptics = on) } }
-            HorizontalDivider(color = colors.outlineVariant)
-            Caption("Voix")
-            OptionRow(Glyph.CALL, "Voix de Minot", voices?.let { all -> all.firstOrNull { it.id == options.voice }?.label ?: if (all.isEmpty()) "Aucune voix française hors ligne" else "Automatique" } ?: "Chargement…") { choosing = true }
-            Text("Vitesse", style = fonts.titleMedium)
-            Slider(options.rate, { value -> app.settings.update { it.copy(rate = value) } }, valueRange = .7f..1.5f, steps = 7, onValueChangeFinished = { call.preview(options.voice, options.rate) })
-            Toggle("Interrompre en parlant", "À désactiver si Minot s’interrompt lui-même", options.bargeIn) { on -> app.settings.update { it.copy(bargeIn = on) } }
-            var chosen by remember { mutableStateOf(isAssistant(context)) }
-            androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { chosen = isAssistant(context); onPauseOrDispose {} }
-            OptionRow(Glyph.MIC, "Assistant du téléphone", if (chosen) "Minot s’ouvre avec le bouton latéral" else "Ouvrir Minot avec le bouton latéral") { if (!chosen) explaining = true else openAssistantSettings(context) }
-            HorizontalDivider(color = colors.outlineVariant)
-            Caption("Recherche Web")
-            Choices(WebMode.entries.map { it.label }, options.web.ordinal) { index -> app.settings.update { it.copy(web = WebMode.entries[index]) } }
-            Text(when (options.web) {
-                WebMode.NEVER -> "Minot ne cherche que si tu actives le bouton Web."
-                WebMode.ASK -> "Si une question demande des informations récentes, Minot te propose de chercher."
-                WebMode.AUTO -> "Minot cherche sans demander quand une question semble récente. Jamais dans une discussion privée."
-            }, style = fonts.bodySmall, color = colors.onSurfaceVariant)
-            OptionRow(Glyph.LOCK, "Clé Brave Search", "Facultatif : un moteur de plus, plus fiable") { key = Secrets.BRAVE to "Clé Brave Search" }
-            HorizontalDivider(color = colors.outlineVariant)
-            Caption("Sur cet appareil")
-            OptionRow(Glyph.BRAIN, "Mémoire", "Préférences et discussions chiffrées", go.memory)
-            OptionRow(Glyph.GAUGE, "Performances", "GPU, NPU et test de vitesse", go.bench)
-            OptionRow(Glyph.DEVICE, "Stockage des modèles", formatBytes(list.sumOf { it.downloadedBytes }), go.storage)
-            OptionRow(Glyph.LOCK, "Jeton Hugging Face", "Pour les modèles sous licence, comme Gemma 3") { key = Secrets.HUGGING_FACE to "Jeton Hugging Face" }
-            go.unload?.let { OptionRow(Glyph.PAUSE, "Libérer la mémoire", "Décharger le modèle actif", it) }
-            OptionRow(Glyph.REFRESH, "Vérifier les mises à jour", "Minot " + BuildConfig.VERSION_NAME, go.update)
-            Toggle("Proposer aussi les bêtas", "Versions de test, installées à côté de celle-ci", options.betas) { on -> app.settings.update { it.copy(betas = on) } }
-            HorizontalDivider(color = colors.outlineVariant)
-            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pixel(Sprite.TREE, Modifier.size(36.dp))
-                Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots à Brave (si tu as une clé), DuckDuckGo ou Wikipédia, puis Minot ouvre les pages trouvées. " +
-                    "Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.",
-                    Modifier.padding(start = 14.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(24.dp))
         }
     }
     key?.let { (name, label) -> SecretDialog(app, name, label) { key = null } }

@@ -9,13 +9,13 @@ Télécharge l’APK de la [dernière version stable disponible sur GitHub](http
 ## Découvrir l’application
 
 1. **Choisir un modèle** — Ouvre **Modèles → Chat**. L’onglet **Vision** regroupe les modèles qui voient les images. Pour la voix, installe aussi un modèle dans **Dictée**.
-2. **Parler** — Le bouton orange lance une conversation mains libres. Parle, fais une pause, et Minot répond. Parle ou touche la mascotte pour l’interrompre. Le petit micro sert à dicter un message à relire.
+2. **Parler** — Le bouton vert lance une conversation mains libres. Parle, fais une pause, et Minot répond. Parle ou touche la mascotte pour l’interrompre. Le petit micro sert à dicter un message à relire.
 3. **Joindre** — Le bouton **+** ouvre l’appareil photo, les images et les documents. Le partage Android fonctionne aussi.
 4. **Retenir** — Écris « Retiens que je suis végétarien ». Tout se consulte et s’efface dans **Mémoire**. Une **discussion privée** disparaît dès que tu la quittes.
 5. **Agir** — « Mets un minuteur de 10 minutes », « Rappelle-moi demain à 9 h d’appeler Paul », « 15 % de 240 ». Minot demande ton accord avant d’agir et n’envoie jamais un message à ta place.
 6. **Consulter tes documents** — Ajoute-les dans **Menu → Documents**, puis active **Docs** dans le chat. Un modèle facultatif permet de chercher par le sens.
-7. **Sauvegarder** — **Mémoire → Créer une sauvegarde** produit un fichier chiffré à restaurer sur un autre téléphone.
-8. **Remplacer Gemini** — **Réglages → Assistant du téléphone** ouvre Minot avec le bouton latéral.
+7. **Sauvegarder** — **Mémoire → Données → Créer une sauvegarde** produit un fichier chiffré à restaurer sur un autre téléphone.
+8. **Remplacer Gemini** — **Réglages → Voix → Assistant du téléphone** ouvre Minot avec le bouton latéral.
 9. **Accélérer** — **Réglages → Performances → Lancer le test** compare les moteurs sur ton téléphone et retient le plus rapide.
 
 ## Consulter le Web

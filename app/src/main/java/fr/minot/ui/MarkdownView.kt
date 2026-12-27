@@ -6,7 +6,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,7 +23,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.minot.text.*
-import fr.minot.ui.theme.Night
+import fr.minot.ui.theme.*
 
 internal fun copyText(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Minot", text))
@@ -42,7 +41,7 @@ private class Palette(val link: Color, val code: Color, val onLink: Color)
 private fun AnnotatedString.Builder.write(spans: List<Span>, palette: Palette, open: (String) -> Unit, cite: (Int) -> Unit) {
     for (span in spans) when (span) {
         is Span.Text -> append(span.text)
-        is Span.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = palette.code, fontSize = 14.5.sp)) { append(span.text) }
+        is Span.Code -> withStyle(SpanStyle(fontFamily = Mono, background = palette.code, fontSize = 14.5.sp)) { append(span.text) }
         is Span.Styled -> withStyle(when (span.style) {
             Style.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
             Style.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
@@ -103,9 +102,9 @@ private fun CodeBlock(block: Block.Code) {
             append(block.text)
             highlight(block.text).forEach { (range, ink) ->
                 val tint = when (ink) {
-                    Ink.KEYWORD -> if (dark) 0xFFFF9B63 else 0xFFB33808
-                    Ink.STRING -> if (dark) 0xFF9BE7A4 else 0xFF196B56
-                    Ink.NUMBER -> if (dark) 0xFF72CDFF else 0xFF2A62B5
+                    Ink.KEYWORD -> if (dark) 0xFF7BE36E else 0xFF0B7A3E
+                    Ink.STRING -> if (dark) 0xFFE4F24A else 0xFF6B7A00
+                    Ink.NUMBER -> if (dark) 0xFF7FDDBE else 0xFF00786B
                     Ink.COMMENT -> if (dark) 0xFF9A959B else 0xFF766D66
                     Ink.PLAIN -> return@forEach
                 }
@@ -113,8 +112,8 @@ private fun CodeBlock(block: Block.Code) {
             }
         }
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHigh)
-        .border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp))) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHigh)
+        .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.medium)) {
         DisableSelection {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Caption(block.language.ifBlank { "code" }) }
@@ -122,7 +121,7 @@ private fun CodeBlock(block: Block.Code) {
             }
         }
         Text(text, Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-            style = fonts.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp), softWrap = false)
+            style = fonts.bodyMedium.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 19.sp), softWrap = false)
     }
 }
 
@@ -135,7 +134,7 @@ private fun TableBlock(table: Block.Table, sources: Int, cite: (Int) -> Unit) {
             (longest * 8 + 26).coerceIn(64, 220).dp
         }
     }
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp)).horizontalScroll(rememberScrollState())) {
+    Column(Modifier.clip(MaterialTheme.shapes.medium).border(1.dp, colors.outlineVariant, MaterialTheme.shapes.medium).horizontalScroll(rememberScrollState())) {
         (listOf(table.header) + table.rows).forEachIndexed { index, row ->
             if (index > 0) Box(Modifier.width(widths.fold(0.dp) { a, b -> a + b }).height(1.dp).background(colors.outlineVariant))
             Row(Modifier.background(if (index == 0) colors.surfaceVariant else Color.Transparent).height(IntrinsicSize.Min)) {

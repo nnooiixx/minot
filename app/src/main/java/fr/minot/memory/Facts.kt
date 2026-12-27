@@ -43,6 +43,8 @@ class FactStore(private val vault: Vault, private val scope: CoroutineScope, pri
     val facts = mutable.asStateFlow()
     @Volatile private var readable = false
 
+    val firstName: String? get() = mutable.value.firstOrNull { it.text.startsWith(NAME) }?.text?.removePrefix(NAME)
+
     fun load() = scope.launch(io) {
         try {
             val raw = vault.read(FILE)
@@ -72,7 +74,7 @@ class FactStore(private val vault: Vault, private val scope: CoroutineScope, pri
             runCatching { vault.write(FILE, JSONArray(mutable.value.map { JSONObject().put("id", it.id).put("text", it.text) }).toString().toByteArray()) }
         }
     }
-    private companion object { const val FILE = "facts"; const val MAX = 40 }
+    private companion object { const val NAME = "Prénom : "; const val FILE = "facts"; const val MAX = 40 }
 }
 
 /** Jetons facultatifs (Hugging Face, Brave). Chiffrés comme le reste, jamais affichés en entier. */

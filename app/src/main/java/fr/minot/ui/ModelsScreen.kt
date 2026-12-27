@@ -4,15 +4,12 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,25 +64,16 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
     Column {
         Bar("Modèles",back) {
             if(sync.refreshing) Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp)
+                Loader(17.dp)
             } else Action(Glyph.REFRESH,"Actualiser le catalogue"){vm.refreshCatalog(true)}
         }
-        Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(start=20.dp,end=20.dp,top=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Choices(listOf("Chat","Dictée","Installés","Vision"),tab){query="";switch(it)}
             val settings=(LocalContext.current.applicationContext as fr.minot.MinotApplication).settings
             val options by settings.options.collectAsStateWithLifecycle()
             if(tab!=1 && (options.auto || items.count { it.downloaded && it.model.role==ModelRole.CONVERSATION }>1))
-                Toggle("Choix automatique","Le petit modèle répond vite, le grand prend les demandes complexes, un modèle Vision lit les photos",options.auto) { on -> settings.update { it.copy(auto=on) } }
-            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
-                .border(1.dp,colors.outlineVariant,MaterialTheme.shapes.medium)
-                .heightIn(min=50.dp).padding(start=16.dp,end=4.dp), verticalAlignment=Alignment.CenterVertically) {
-                Mark(Glyph.SEARCH,colors.onSurfaceVariant,18.dp)
-                BasicTextField(query,{query=it},Modifier.weight(1f).padding(horizontal=12.dp,vertical=12.dp),
-                    singleLine=true,textStyle=fonts.bodyLarge.copy(color=colors.onSurface),cursorBrush=SolidColor(Ember)) { field ->
-                    Box { if(query.isEmpty())Text("Rechercher un modèle",style=fonts.bodyLarge,color=colors.onSurfaceVariant); field() }
-                }
-                if(query.isNotEmpty())Action(Glyph.CLOSE,"Effacer la recherche"){query=""}
-            }
+                Panel { Toggle("Choix automatique","Le petit modèle répond vite, le grand prend les demandes complexes, un modèle Vision lit les photos",options.auto) { on -> settings.update { it.copy(auto=on) } } }
+            Field(query,"Rechercher un modèle",{query=it},icon=Glyph.SEARCH) { if(query.isNotEmpty())Action(Glyph.CLOSE,"Effacer la recherche"){query=""} }
         }
         LazyColumn(state=list,contentPadding=PaddingValues(start=20.dp,end=20.dp,top=18.dp,bottom=28.dp)) {
             item {
@@ -97,7 +85,7 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
             }
             if(shown.isEmpty())item {
                 Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Pixel(Sprite.COMPASS,Modifier.size(64.dp))
+                    Mascot(Modifier.size(120.dp),Mood.SEARCHING)
                     Spacer(Modifier.height(16.dp))
                     Text(if(query.isBlank())"Aucun modèle installé" else "Aucun résultat",style=fonts.titleLarge)
                     TextButton(onClick={query="";switch(0)}){Text("Voir les modèles de chat")}
@@ -118,9 +106,9 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
 @Composable
 private fun ModelRow(item:ModelUiState,open:()->Unit,pause:()->Unit) {
     val m=item.model
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick=open)
-        .padding(vertical=15.dp),verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant),
+    Row(Modifier.fillMaxWidth().tile(click=open)
+        .padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(50.dp).clip(MaterialTheme.shapes.medium).background(if(item.selected && item.downloaded) colors.primaryContainer else colors.surfaceVariant),
             contentAlignment=Alignment.Center){Pixel(m.picture(),Modifier.size(33.dp))}
         Column(Modifier.weight(1f).padding(horizontal=14.dp)) {
             Text(m.name,style=fonts.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -171,16 +159,17 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
     val m=item.model
     val isVoice=m.role==ModelRole.TRANSCRIPTION
     ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
-        containerColor=colors.background) {
+        containerColor=colors.background,shape=MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=24.dp,end=24.dp,bottom=24.dp),
             verticalArrangement=Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Pixel(m.picture(),Modifier.size(58.dp))
+                Box(Modifier.size(72.dp).clip(MaterialTheme.shapes.medium).background(colors.primaryContainer),contentAlignment=Alignment.Center) { Pixel(m.picture(),Modifier.size(48.dp)) }
                 Column(Modifier.weight(1f).padding(start=16.dp)) {
                     Caption(m.headline(),colors.primary)
                     Text(m.name,style=fonts.headlineSmall)
                 }
             }
+            Stripe()
             if(m.soc!=null)Text("Compilé pour le NPU de ta puce ("+m.soc+"). Mémoire de conversation plus courte.",style=fonts.bodyMedium,color=colors.secondary)
             if(m.vision)Text("Comprend les photos et les captures d’écran.",style=fonts.bodyMedium,color=colors.secondary)
             if(m.gated)Text("Licence à accepter sur huggingface.co, puis jeton à ajouter dans Réglages.",style=fonts.bodyMedium,color=colors.primary)
@@ -249,5 +238,32 @@ private fun Info(key:String,value:String) {
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         Text(key,Modifier.weight(.43f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
         Text(value,Modifier.weight(.57f),style=fonts.titleSmall)
+    }
+}
+
+/** Changer de cerveau sans quitter la discussion. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ModelSwitcher(items:List<ModelUiState>,auto:Boolean,busy:Boolean,setAuto:(Boolean)->Unit,use:(ModelUiState)->Unit,all:()->Unit,close:()->Unit) {
+    val ready=remember(items) { items.filter { it.model.role==ModelRole.CONVERSATION && (it.downloaded || it.downloading) }.sortedBy { it.model.sizeBytes } }
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(true),containerColor=colors.background,shape=MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start=20.dp,end=20.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) { Text("Quel cerveau ?",Modifier.weight(1f),style=fonts.headlineSmall);Mascot(Modifier.size(64.dp),Mood.THINKING) }
+            if(auto || ready.count { it.downloaded }>1) Panel { Toggle("Choix automatique","Le petit répond vite, le grand prend les demandes complexes",auto) { if(!busy) setAuto(it) } }
+            ready.forEach { item ->
+                val on=item.selected && !auto && item.downloaded
+                Row(Modifier.fillMaxWidth().tile(if(on) colors.primaryContainer else colors.surfaceContainer,if(on) Leaf else colors.outlineVariant,enabled=item.downloaded && !busy,role=androidx.compose.ui.semantics.Role.RadioButton) { use(item) }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Pixel(item.model.picture(),Modifier.size(36.dp))
+                    Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
+                        Text(item.model.name,style=fonts.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(if(item.downloading) item.progress.toString()+" %" else item.model.headline()+" · "+formatBytes(item.model.sizeBytes),style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                        if(item.downloading) { Spacer(Modifier.height(6.dp));Meter(item.progress) }
+                    }
+                    if(on) Mark(Glyph.CHECK,colors.primary,18.dp)
+                }
+            }
+            if(ready.isEmpty()) Text("Aucun modèle installé pour l’instant.",style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+            Secondary("Tous les modèles",Glyph.MODELS,Modifier.fillMaxWidth()) { all() }
+        }
     }
 }

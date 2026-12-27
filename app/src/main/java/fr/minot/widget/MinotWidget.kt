@@ -9,8 +9,7 @@ import fr.minot.Quick
 import fr.minot.R
 import fr.minot.quickIntent
 import fr.minot.ui.Mood
-import fr.minot.ui.face
-import fr.minot.ui.rowsBitmap
+import fr.minot.ui.frogBitmap
 
 /** Le widget n’affiche aucun extrait de discussion : il reste visible sur l’écran d’accueil. */
 class MinotWidget : AppWidgetProvider() {
@@ -18,7 +17,7 @@ class MinotWidget : AppWidgetProvider() {
 
     companion object {
         internal fun views(context: Context) = RemoteViews(context.packageName, R.layout.widget_minot).apply {
-            setImageViewBitmap(R.id.widget_mascot, rowsBitmap(face(Mood.HAPPY), 144))
+            setImageViewBitmap(R.id.widget_mascot, frogBitmap(Mood.IDLE, 180))
             mapOf(R.id.widget_field to Quick.CHAT, R.id.widget_mascot to Quick.CHAT, R.id.widget_voice to Quick.VOICE, R.id.widget_photo to Quick.PHOTO).forEach { (view, kind) ->
                 setOnClickPendingIntent(view, PendingIntent.getActivity(context, kind.ordinal, quickIntent(context, kind), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }

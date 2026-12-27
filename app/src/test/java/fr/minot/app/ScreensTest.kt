@@ -1,5 +1,6 @@
 package fr.minot.app
 
+import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -44,10 +45,20 @@ class ScreensTest {
         app.settings.preferences.edit().putBoolean("introduced", true).commit()
         app.settings.update { it.copy(motion = false, preload = false) }
     }
-    private fun shot(name: String) {
+    /** Robolectric photographie toujours la fenêtre principale : une feuille ou un dialogue se dessine donc à la main. */
+    private fun window(text: String): androidx.compose.ui.graphics.ImageBitmap {
+        val node = rule.onNode(isRoot() and hasAnyDescendant(hasText(text))).fetchSemanticsNode()
+        return rule.runOnUiThread {
+            val view = (node.root as androidx.compose.ui.platform.ViewRootForTest).view
+            android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888).also { view.draw(android.graphics.Canvas(it)) }.asImageBitmap()
+        }
+    }
+
+    /** [within] : texte présent dans la fenêtre à photographier, pour les dialogues et les feuilles. */
+    private fun shot(name: String, within: String? = null) {
         rule.waitForIdle()
         val folder = File("build/screens").apply { mkdirs() }
-        rule.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureToImage().asAndroidBitmap()
+        (if (within == null) rule.onAllNodes(isRoot())[0].captureToImage() else window(within)).asAndroidBitmap()
             .let { image -> File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
     private fun wait(text: String) = rule.waitUntil(15_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -80,12 +91,16 @@ class ScreensTest {
         shot("recherche")
         rule.onNodeWithText("Mémoire").performClick()
         wait("végétarien"); shot("memoire")
+        rule.onNodeWithText("Données").performClick(); shot("memoire-donnees")
         rule.onNodeWithContentDescription("Retour").performClick()
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText("Réglages").performClick()
-        wait("APPARENCE"); shot("reglages")
+        wait("Thème, animations, vibrations"); shot("reglages")
+        rule.onNodeWithText("Apparence").performClick()
         rule.onNodeWithText("Noir").performClick()
-        assertEquals(3, app.settings.options.value.theme)
+        assertEquals(3, app.settings.options.value.theme); shot("apparence-noir")
+        rule.onNodeWithContentDescription("Retour").performClick()
+        rule.onNodeWithText("Moteur").performScrollTo().performClick()
         rule.onNodeWithText("Performances").performScrollTo().performClick()
         rule.onNodeWithText("Lancer le test").performScrollTo().performClick()
         wait("Le plus rapide".uppercase()); shot("performances-noir")
@@ -110,6 +125,7 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Retour").performClick()
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText("Mémoire").performClick()
+        rule.onNodeWithText("Rappels").performClick()
         rule.onNodeWithText("Appeler Paul").performScrollTo(); shot("rappels")
     }
     @Test fun comfortSettings() {
@@ -117,23 +133,28 @@ class ScreensTest {
         app.settings.update { it.copy(betas = false) }
         rule.setContent { MinotApp() }
         rule.onNodeWithText("Gemma 4 E2B").performClick()
-        rule.onNodeWithText("Choix automatique").performClick(); shot("modeles-auto")
+        rule.onNodeWithText("Choix automatique").performClick(); shot("choix-modele", "Tous les modèles")
         assertTrue(app.settings.options.value.auto)
+        rule.onNodeWithText("Tous les modèles").performScrollTo().performClick(); wait("HUGGING FACE"); shot("modeles-auto")
         rule.onNodeWithContentDescription("Retour").performClick()
         rule.onNodeWithText("Auto").assertExists()
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText("Réglages").performClick()
+        rule.onNodeWithText("À propos").performScrollTo().performClick()
         rule.onNodeWithText("Proposer aussi les bêtas").performScrollTo().performClick(); shot("reglages-betas")
         assertTrue(app.settings.options.value.betas)
+        rule.onNodeWithContentDescription("Retour").performClick()
+        rule.onNodeWithText("Voix").performScrollTo().performClick(); shot("reglages-voix")
         rule.onNodeWithText("Assistant du téléphone").performScrollTo().performClick()
-        wait("Minot à la place de Gemini"); shot("assistant")
+        wait("Minot à la place de Gemini"); shot("assistant", "Minot à la place de Gemini")
     }
     @Test fun contextSizeIsShown() {
         app.install("gemma4-e2b")
         rule.setContent { MinotApp() }
         rule.onNodeWithText("Gemma 4 E2B").performClick()
+        rule.onNodeWithText("Tous les modèles").performScrollTo().performClick()
         rule.onNodeWithText("Actif",substring=true).performClick()
-        wait("4\u00a0096 tokens, environ 2\u00a0700 mots"); shot("contexte")
+        wait("4\u00a0096 tokens, environ 2\u00a0700 mots"); shot("contexte", "TAILLE DU CONTEXTE")
         rule.onNodeWithText("32\u00a0000 tokens").assertExists()
         rule.onNodeWithText("16k").performScrollTo().performClick()
         assertEquals(16_384, app.settings.options.value.window)
@@ -159,7 +180,7 @@ class ScreensTest {
     @Test fun betaDialog() {
         val beta = fr.minot.update.AppRelease("v0.8.1-beta.1", "Minot 0.8.1 bêta 1", "Quelques corrections.", "https://github.com/", fr.minot.update.UpdateAsset("Minot-0.8.1-beta.1.apk", "https://github.com/x", 62_000_000, "a"), true)
         rule.setContent { Frame { AppUpdateDialog(AppUpdateUiState(UpdateStatus.AVAILABLE, "0.8.0", beta, showDialog = true), {}, {}, {}, {}) } }
-        rule.onNodeWithText("Installer la bêta").assertIsDisplayed(); shot("mise-a-jour-beta")
+        rule.onNodeWithText("Installer la bêta").assertIsDisplayed(); shot("mise-a-jour-beta", "Installer la bêta")
     }
     @Test fun privateShortcut() {
         var incoming by androidx.compose.runtime.mutableStateOf<Incoming?>(Incoming.Shortcut(Quick.PRIVATE))
@@ -170,6 +191,7 @@ class ScreensTest {
     @Test fun visionModels() {
         rule.setContent { MinotApp() }
         rule.onNodeWithText("Qwen3 0.6B").performClick()
+        rule.onNodeWithText("Tous les modèles").performScrollTo().performClick()
         rule.onNodeWithText("Vision").performClick()
         wait("Gemma 4 E2B"); shot("modeles-vision")
         rule.onAllNodesWithText("NPU", substring = true).assertCountEquals(0)
@@ -185,9 +207,67 @@ class ScreensTest {
     @Test fun moods() {
         rule.setContent { Frame { FlowRow(Modifier.padding(20.dp)) { Mood.entries.forEach { Column(Modifier.padding(8.dp)) { Mascot(Modifier.size(90.dp), it); androidx.compose.material3.Text(it.name) } } } } }
         shot("humeurs")
-        assertEquals(Mood.entries.size, Mood.entries.map { face(it) }.distinct().size)
-        Mood.entries.forEach { mood -> for (mouth in 0..3) for (beat in 0..3) face(mood, true, mouth, beat).let { rows -> assertTrue(rows.all { it.length == 18 }) } }
     }
+
+    /** Aucune posture ne sort du cadre ni ne plante, à tout instant. */
+    @Test fun frogStaysAliveInEveryMood() {
+        val pose = Pose()
+        val seen = Mood.entries.map { mood ->
+            for (i in 0..600) { aim(mood, i / 20f, i % 11 / 10f, pose); val cells = frog(pose, i / 20f, mood); assertTrue(cells.count { it != 0 } > 300) }
+            stillPose(mood).let { (still, t) -> frog(still, t, mood).toList() }
+        }
+        assertEquals(Mood.entries.size, seen.distinct().size)
+    }
+
+    @Test fun introductionInThreeSteps() {
+        app.settings.preferences.edit().putBoolean("introduced", false).commit()
+        rule.setContent { MinotApp() }
+        wait("Salut, moi c’est Minot."); shot("intro-1")
+        rule.onNodeWithContentDescription("Prénom").performTextInput("Nora")
+        rule.onNodeWithText("Enchanté, Nora").performClick()
+        wait("Quel cerveau je prends ?"); shot("intro-2")
+        rule.onNodeWithText("Léger").performScrollTo().performClick()
+        rule.onNodeWithText("Continuer").performClick()
+        wait("Ce qui est à toi reste ici."); shot("intro-3")
+        rule.onNodeWithText("Commencer").performClick()
+        wait("On parle de quoi ?"); shot("accueil-prenom")
+        assertEquals("Nora", app.facts.firstName)
+        rule.onNodeWithText(greeting("Nora")).assertExists()
+        assertTrue(app.settings.preferences.getBoolean("introduced", false))
+    }
+
+    @Test fun animatedHomeAndAttachments() {
+        app.settings.update { it.copy(motion = true) }
+        rule.setContent { MinotApp() }
+        rule.onNodeWithText("On parle de quoi ?").assertExists()
+        rule.mainClock.advanceTimeBy(1500); shot("accueil-anime")
+        rule.onNodeWithContentDescription("Ajouter une photo ou un document").performClick()
+        wait("Montre-moi"); rule.mainClock.advanceTimeBy(600); shot("joindre", "Montre-moi")
+        for (name in listOf("Appareil photo", "Document", "Bibliothèque")) rule.onNodeWithText(name).assertExists()
+    }
+
+    @Test fun nightHomeAndDrawer() {
+        app.settings.update { it.copy(theme = 2) }
+        rule.setContent { MinotApp() }
+        wait("On parle de quoi ?"); shot("accueil-nuit")
+    }
+
+    @Test fun iconsDraw() {
+        val sheet = Bitmap.createBitmap(1300, 440, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(sheet).apply { drawColor(0xFF777777.toInt()) }
+        listOf(fr.minot.R.drawable.ic_minot_back, fr.minot.R.drawable.ic_minot_front).forEach { app.getDrawable(it)!!.apply { setBounds(0, 0, 432, 432); draw(canvas) } }
+        app.getDrawable(fr.minot.R.drawable.ic_minot_mono)!!.apply { setBounds(432, 0, 864, 432); draw(canvas) }
+        app.getDrawable(fr.minot.R.drawable.ic_notice)!!.apply { setBounds(864, 0, 1296, 432); draw(canvas) }
+        assertTrue(sheet.getPixel(216, 260) != 0xFF777777.toInt())
+        File("build/screens/icone.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun greetingsAndAdvice() {
+        assertEquals("Bonjour, Nora.", greeting("Nora", 9)); assertEquals("Bonsoir.", greeting(null, 20)); assertEquals("Encore debout, Nora ?", greeting("Nora", 2))
+        assertEquals("gemma4-e4b", advised(11_500_000_000)); assertEquals("qwen-06b", advised(4_000_000_000))
+        assertEquals(listOf("qwen-06b"), brainsFor(4_000_000_000, setOf("qwen-06b", "gemma4-e4b", "gemma4-e2b")).map { it.id })
+    }
+
     @Test fun widget() {
         val view = fr.minot.widget.MinotWidget.views(app).apply(app, android.widget.FrameLayout(app))
         val width = 640; val height = 128

@@ -2,12 +2,10 @@ package fr.minot.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +32,12 @@ fun AppUpdateDialog(
                 onDismiss()
             }
         },
-        icon = { Pixel(Sprite.COMPASS,Modifier.size(52.dp)) },
+        icon = { Mascot(Modifier.size(92.dp), when (state.status) {
+            UpdateStatus.CHECKING, UpdateStatus.IDLE -> Mood.SEARCHING
+            UpdateStatus.UP_TO_DATE, UpdateStatus.AVAILABLE -> Mood.HAPPY
+            UpdateStatus.ERROR, UpdateStatus.NO_RELEASE -> Mood.SAD
+            UpdateStatus.DOWNLOADING -> Mood.READING
+        }) },
         title = {
             Text(
                 when (state.status) {
@@ -94,14 +97,7 @@ fun AppUpdateDialog(
                     UpdateStatus.IDLE -> Text("Recherche de la dernière version de Minot.")
                 }
                 if (state.status == UpdateStatus.DOWNLOADING) {
-                    LinearProgressIndicator(
-                        progress = { state.progress / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
+                    Meter(state.progress)
                     Text(
                         "${state.progress} % · garde Minot ouvert pendant le téléchargement",
                         style = MaterialTheme.typography.bodySmall,
@@ -120,7 +116,7 @@ fun AppUpdateDialog(
         },
         confirmButton = {
             when (state.status) {
-                UpdateStatus.AVAILABLE -> Button(onClick = onConfirm) {
+                UpdateStatus.AVAILABLE -> Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(fr.minot.ui.theme.Leaf, fr.minot.ui.theme.OnLeaf), shape = MaterialTheme.shapes.medium) {
                     Text(
                         if (release?.asset?.sha256 != null) {
                             if (release.beta) "Installer la bêta" else "Mettre à jour"
