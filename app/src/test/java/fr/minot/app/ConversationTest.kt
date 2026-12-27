@@ -101,10 +101,13 @@ class ConversationTest {
         assertTrue(question.notice!!.contains("météo Marseille demain")); assertTrue(app.visited.first().contains("q=m%C3%A9t%C3%A9o%20Marseille%20demain"))
         val (first, second) = app.fake.requests
         assertEquals(first.reply, second.tail); assertEquals(second.reply, answer.id); assertEquals("RECHERCHE: météo Marseille demain", second.history.last().text)
-        assertTrue("Tu peux aller sur Internet" in first.system)
+        assertTrue("RECHERCHE: mots-clés" in first.system && "CONNECTEUR: telephone" in first.system)
         // Une réponse directe garde le numéro connu du moteur : la discussion n’est pas relue.
         assertTrue(chat.send("Merci")); until("merci") { !chat.state.value.busy }
         assertEquals(app.fake.requests.last().reply, chat.state.value.current.messages.last().id); assertEquals(answer.id, app.fake.requests.last().tail)
+        // Sans aucun connecteur, le modèle reçoit la consigne de recherche seule.
+        app.settings.update { it.copy(actions = false) }; chat.open(null); assertTrue(chat.send("Coucou")); until("coucou") { !chat.state.value.busy }
+        assertTrue(app.fake.requests.last().system.let { "Tu peux aller sur Internet" in it && "CONNECTEUR" !in it })
     }
 
     @Test fun theModelAsksBeforeSearching() {

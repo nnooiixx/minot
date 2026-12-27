@@ -124,7 +124,7 @@ internal fun RemindersSection(app: MinotApplication) {
             Action(Glyph.TRASH, "Annuler le rappel « ${reminder.text} »", tint = colors.onSurfaceVariant) { app.reminders.remove(reminder.id) }
         }
     }
-    Panel { Toggle("Proposer des actions", "Minuteur, rappel, agenda, brouillon de message", options.actions) { on -> app.settings.update { it.copy(actions = on) } } }
+    Panel { Toggle("Proposer des actions", "Aussi réglable dans Connecteurs", options.actions) { on -> app.settings.update { it.copy(actions = on) } } }
     if (list.isNotEmpty() && !app.reminders.exact && android.os.Build.VERSION.SDK_INT >= 31)
         OptionRow(Glyph.CLOCK, "Rappels à l’heure exacte", "Android demande ton accord. Sinon, quelques minutes de retard sont possibles.") {
             runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + context.packageName))) }

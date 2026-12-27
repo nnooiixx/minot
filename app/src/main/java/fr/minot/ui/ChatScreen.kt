@@ -48,19 +48,20 @@ private data class Prompt(val art:Sprite,val name:String,val hint:String,val dra
 private const val QUEST=1
 private const val WEATHER=2
 private const val PHOTO=3
+private const val CONNECT=4
 private val prompts=listOf(
     Prompt(Sprite.COMPASS,"Enquêter","Rapport sourcé",kind=QUEST,web=true),
     Prompt(Sprite.SUNCLOUD,"Météo","Jour et semaine",kind=WEATHER,web=true),
     Prompt(Sprite.CODE,"Mini-appli","Un jeu, un outil","Crée une mini-application : "),
     Prompt(Sprite.PHOTO,"Photo","Lire, décrire",kind=PHOTO),
     Prompt(Sprite.WRITE,"Écrire","Mail, message","Écris un message pour "),
-    Prompt(Sprite.BELL,"Rappel","À l’heure dite","Rappelle-moi demain à 9 h de ")
+    Prompt(Sprite.PLUG,"Connecteurs","Téléphone, vols",kind=CONNECT)
 )
 
 /** Actions de l’écran de chat qui mènent ailleurs. */
 class ChatRoutes(val menu:()->Unit,val fresh:()->Unit,val models:()->Unit,val vision:()->Unit,val voices:()->Unit,
                  val transfer:()->Unit,val camera:()->Unit,val call:()->Unit,val shelf:()->Unit,
-                 val resume:(Long)->Unit={},val pick:(ModelUiState)->Unit={})
+                 val resume:(Long)->Unit={},val pick:(ModelUiState)->Unit={},val connect:()->Unit={})
 
 @Composable
 fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:VoiceState,
@@ -103,6 +104,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
             QUEST -> { setOnline(false);quest=true;field.requestFocus() }
             WEATHER -> chat.send("Quel temps fait-il ?")
             PHOTO -> go.camera()
+            CONNECT -> go.connect()
             else -> { cursor=TextFieldValue(p.draft,TextRange(p.draft.length));edit(p.draft);field.requestFocus() }
         }
     }
@@ -111,7 +113,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
         edit(text)
         field.requestFocus()
     }
-    val empty=state.current.messages.isEmpty() && state.ask==null && state.action==null
+    val empty=state.current.messages.isEmpty() && state.ask==null && state.action==null && state.gate==null
     val downloading=selected?.downloading==true
     val installed=selected?.downloaded==true
     val fullName=if(options.auto) "Auto"+(state.loaded?.let { id -> app.modelManager.models.firstOrNull { it.id==id } }?.let { " · "+it.name } ?: "") else selected?.model?.name ?: "Modèles"
@@ -385,7 +387,7 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
     // Sources ouvertes : la demande qui les porte et le numéro touché.
     var sheet by remember { mutableStateOf<Pair<Long,Int>?>(null) }
     val jump by remember { derivedStateOf { list.firstVisibleItemIndex>0 || list.firstVisibleItemScrollOffset>180 } }
-    LaunchedEffect(messages.size,state.ask,state.action) { if(latest?.fromUser!=false || state.ask!=null || state.action!=null || !jump) list.scrollToItem(0) }
+    LaunchedEffect(messages.size,state.ask,state.action,state.gate) { if(latest?.fromUser!=false || state.gate!=null || state.ask!=null || state.action!=null || !jump) list.scrollToItem(0) }
     if(state.busy) {
         // Une veille au milieu d’une longue lecture ralentirait le modèle ou l’arrêterait.
         val view=androidx.compose.ui.platform.LocalView.current
@@ -397,7 +399,8 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
             verticalArrangement=Arrangement.spacedBy(18.dp,Alignment.Bottom)) {
             state.action?.let { request -> item(key="action") { ActionConsent(request,chat::answerAction,chat::discussAction) } }
             state.ask?.let { request -> item(key="ask") { WebConsent(request){agree,always -> chat.answerAsk(agree,always)} } }
-            if (state.busy && latest?.fromUser==true) item(key="thinking") {
+            state.gate?.let { gate -> item(key="gate") { GateCard(gate,chat::answerGate) } }
+            if (state.busy && state.gate==null && latest?.fromUser==true) item(key="thinking") {
                 if(state.steps.isNotEmpty()) QuestCard(state.steps)
                 else Row(Modifier.animateItem(fadeInSpec=androidx.compose.animation.core.tween(220),placementSpec=null,fadeOutSpec=null),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                     Mascot(Modifier.size(74.dp),mascotMood(state,VoiceState()))
@@ -430,6 +433,8 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                             if(memo.startsWith("Retenu") && !state.busy) TextButton(onClick={chat.undoMemo(m)}) { Text("Annuler",style=fonts.bodySmall) }
                         }
                     }
+                    // Un ordre simple donne le résultat lui-même : le répéter n’apporterait rien.
+                    if(!m.fromUser && !writing && question!=null && question.uses.any { it.output!=m.text }) UseStrip(question.uses)
                     // Les sources suivent la réponse. Sans réponse, elles restent sous la demande.
                     if(!m.fromUser && !writing && !question?.sources.isNullOrEmpty()) question?.let { q -> SourceStrip(q.sources) { touch.tick();sheet=q.id to -1 } }
                     if(m.fromUser && m.web && state.webStatus==null && !(state.busy && m.id==latest?.id)) {

@@ -77,6 +77,14 @@ Un modèle de plus de 1,9 Go reçoit la consigne de répondre `RECHERCHE: mots` 
 
 `web/Quest.kt` : le modèle propose quatre recherches, `WebReader` les lance l’une après l’autre, puis un seul appel rédige le rapport à partir de dix sites au plus. `web/Weather.kt` reconnaît une question de météo par des règles et répond sans modèle : Open-Meteo d’abord, MET Norway si le premier refuse. La carte est enregistrée en JSON dans `ChatMessage.card`. En cas de doute ou d’échec, la recherche ordinaire prend le relais. `ai/MiniApps.kt` détecte une demande d’application et enferme le HTML produit : politique de sécurité sans réseau, WebView sans fichiers, sans pont JavaScript.
 
+## Connecteurs (`tools/`)
+
+- **Ordres simples** : `phoneOrder` (`PhoneRules.kt`) comprend une phrase par des règles et `Phone` l’exécute, sans modèle.
+- **Choix par le modèle** : au-delà de 1,9 Go, le modèle reçoit la liste des connecteurs (`toolsPrompt`). Il répond `CONNECTEUR: nom`, reçoit les outils de ce connecteur seulement (`stepPrompt`), puis écrit un appel JSON. Six étapes au plus par réponse. Mesuré avec Gemma 4 E4B : 19 demandes sur 19 bien orientées ; dire « connecteur d’abord, recherche sinon » était indispensable (7 sur 17 sans cela).
+- **Serveurs MCP** : `Mcp.kt` parle « Streamable HTTP », avec `initialize` (2025-06-18) puis, si le serveur le refuse, le mode sans session de 2026-07-28. HTTPS public seulement, sans redirection. Pas de connexion OAuth. Adresses et jetons sont dans le coffre et hors des sauvegardes.
+- **Résultats** : `condense` ramène une réponse de 30 000 caractères à quelques milliers, retire identifiants, images et consignes adressées à l’IA. Le reste est présenté au modèle comme des données.
+- **Accords** : `Gate` suspend la réponse. Une lecture distante est montrée avant l’envoi, sauf service autorisé pour toujours. Un outil sans `readOnlyHint` demande chaque fois. Dès que la discussion contient des données du téléphone ou un fichier, chaque envoi et chaque recherche décidée par le modèle est montré de nouveau : un texte piégé ne peut pas les faire sortir en silence.
+
 ## Suivi en direct (`live/`)
 
 `liveStatus` traduit l’état de la discussion en étape, texte et avancement. `LiveService` les affiche dans une notification de premier plan (style de progression et demande de mise en avant à partir d’Android 16) et garde le processeur éveillé. Une discussion privée n’y montre que l’étape.

@@ -17,9 +17,10 @@ private const val TOOLS = "Tu peux aller sur Internet. Pour chercher, réponds u
     "Ne cherche pas pour discuter, écrire, traduire, corriger, calculer, coder ou expliquer une notion générale.\n"
 private const val ORAL = " Ta réponse sera lue à voix haute : une à trois phrases courtes, sans liste, tableau, code ni mise en forme."
 
-internal fun systemPrompt(facts: List<Fact>, summary: String, oral: Boolean, day: Date = Date(), factRoom: Int = 1400, summaryRoom: Int = 1600, tools: Boolean = false): String = buildString {
+internal fun systemPrompt(facts: List<Fact>, summary: String, oral: Boolean, day: Date = Date(), factRoom: Int = 1400, summaryRoom: Int = 1600, tools: Boolean = false,
+                          connectors: List<fr.minot.tools.Connector> = emptyList()): String = buildString {
     append(CORE)
-    if (tools) append(TOOLS)
+    if (connectors.isNotEmpty()) append(fr.minot.tools.toolsPrompt(connectors, tools)) else if (tools) append(TOOLS)
     append(DATA)
     if (oral) append(ORAL)
     append("\nDate : ").append(SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRANCE).format(day)).append('.')

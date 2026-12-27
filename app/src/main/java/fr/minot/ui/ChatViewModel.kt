@@ -5,6 +5,9 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import fr.minot.tools.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONObject
 import fr.minot.MinotApplication
 import fr.minot.WebMode
 import fr.minot.actions.*
@@ -33,6 +36,8 @@ internal fun List<ChatMessage>.beforeLastQuestion() =
 data class WebAsk(val text: String, val files: List<Attachment>, val oral: Boolean, val query: String? = null)
 
 /** Action sur le téléphone, en attente de l’accord. */
+/** Accord demandé pendant une réponse, qui attend. [need] : autorisation Android à obtenir. */
+data class Gate(val title: String, val text: String, val verb: String, val detail: String? = null, val need: String? = null, val always: Boolean = false)
 data class ActionAsk(val text: String, val action: PhoneAction, val oral: Boolean)
 
 /** Morceau de réponse à lire. Un texte null marque la fin. */
@@ -49,6 +54,7 @@ data class ChatUiState(
     val error: String? = null,
     val ask: WebAsk? = null,
     val action: ActionAsk? = null,
+    val gate: Gate? = null,
     val attached: List<Attachment> = emptyList(),
     val reading: Int = 0,
     val problem: String? = null,
@@ -239,6 +245,71 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    // Outils
+    private var latch: CompletableDeferred<Boolean>? = null
+    private var forever=false
+    fun answerGate(agree: Boolean, always: Boolean = false) { forever=always && agree; latch?.complete(agree) }
+    /** Suspend la réponse jusqu’à la décision de l’utilisateur. */
+    private suspend fun pass(gate: Gate): Boolean {
+        val wait=CompletableDeferred<Boolean>().also { latch=it }
+        forever=false
+        mutable.update { it.copy(gate=gate) }
+        try { return wait.await() } finally { latch=null; mutable.update { it.copy(gate=null) } }
+    }
+    private val kit:List<Connector> get() {
+        val options=app.settings.options.value
+        // Une discussion privée ne parle à aucun serveur.
+        return (if(options.actions) listOf(phoneConnector(options.phoneOff)) else emptyList())+(if(mutable.value.current.private) emptyList() else app.connectors.list.value.filter { it.on && it.active.isNotEmpty() })
+    }
+    /** Lance un outil, après les accords nécessaires. */
+    private suspend fun use(connector:Connector, name:String, given:JSONObject, room:Int, ruled:Boolean=false):Use {
+        fun no(why:String)=Use(connector.name,name.ifEmpty { "outil" },readable(given),why,false)
+        val tool=connector.active.firstOrNull { it.name==name } ?: return no("cet outil n’existe pas ou il est coupé dans Connecteurs")
+        val (arguments,problem)=checked(tool,given)
+        if(problem!=null) return no(problem)
+        if(connector.id!=PHONE) {
+            // Des données personnelles sont dans la discussion : chaque envoi est montré, même à un serveur de confiance.
+            val sensitive=mutable.value.current.messages.any { m -> m.files.isNotEmpty() || m.uses.any { it.private } }
+            if(!(connector.trusted && tool.safe && !sensitive)) {
+                val agree=pass(Gate(if(tool.safe) "Demander à ${connector.name} ?" else "Laisser ${connector.name} agir ?",(if(tool.safe) "Ces informations partent vers " else "Cet outil peut modifier quelque chose. Ces informations partent vers ")+(connector.url.toHttpUrlOrNull()?.host ?: connector.name)+".",
+                    if(tool.safe) "Envoyer" else "Autoriser",tool.name+"\n"+readable(arguments),always=tool.safe && !sensitive))
+                if(!agree) return no("l’utilisateur a refusé")
+                if(forever) app.connectors.change(connector.id) { it.copy(trusted=true) }
+            }
+            mutable.update { it.copy(webStatus="Minot interroge ${connector.name}…") }
+            return app.connectors.use(connector,tool,arguments,room)
+        }
+        app.phone.missing(name,arguments)?.let { need ->
+            if(!pass(gateFor(need)) || app.phone.missing(name,arguments)!=null) return no("l’accès n’a pas été autorisé")
+        }
+        if(!tool.safe) {
+            val action=app.phone.toConfirm(name,arguments) ?: return no("la date, l’heure ou la durée n’est pas valable")
+            if(!ruled && !pass(Gate(action.question(),action.detail(),if(name=="message" || name=="rendez_vous") "Préparer" else "Confirmer"))) return no("l’utilisateur a refusé")
+            return Use(connector.name,name,readable(arguments),withContext(Dispatchers.IO) { app.phone.confirmed(action) },private=name in PRIVATE_TOOLS)
+        }
+        return app.phone.run(name,arguments).let { it.copy(output=it.output.take(room)) }
+    }
+    /** Ordre simple exécuté sans modèle. */
+    private fun direct(input:String, order:Order, oral:Boolean) {
+        val before=mutable.value.current.messages
+        val question=ChatMessage(history.nextId(),input,true)
+        mutable.update { it.copy(current=it.current.copy(messages=before+question,updated=System.currentTimeMillis()),ask=null,action=null,error=null,replying=true) }
+        turn=scope.launch {
+            var done:Use?=null
+            try { done=use(phoneConnector(app.settings.options.value.phoneOff),order.tool,order.arguments,6000,true) }
+            finally {
+                val use=done
+                mutable.update { it.copy(replying=false,webStatus=null,current=if(use==null) it.current.copy(messages=before) else it.current) }
+                if(use!=null) {
+                    val answer=ChatMessage(history.nextId(),use.output.replaceFirstChar(Char::uppercase).let { if('\n' !in it && it.last().isLetterOrDigit()) "$it." else it },false)
+                    if(oral) oralTurn=answer.id
+                    edit { t -> t.copy(messages=t.messages.map { if(it.id==question.id && use.private) it.copy(uses=listOf(use)) else it }+answer) }
+                    if(oral) { spoken.tryEmit(Spoken(answer.id,fr.minot.voice.plainText(answer.text))); spoken.tryEmit(Spoken(answer.id,null)) }
+                }
+            }
+        }
+    }
+
     // Météo
     /** La ville vient de la demande, de la question précédente, de la carte affichée ou de la mémoire. */
     private fun weatherFor(input:String, retry:Boolean):Pair<String,WeatherAsk>? {
@@ -316,10 +387,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 else weather(input,ask,retry,oral)
                 return true
             }
-        if(!retry && !online && !decided && !deep && files.isEmpty() && options.actions && act(input,oral)) return true
-        val suggested=!retry && !online && !decided && !deep && !previous.current.private && files.isEmpty() && options.web!=WebMode.NEVER && needsWeb(input)
-        // Un modèle assez fort choisit lui-même quand chercher et avec quels mots.
-        val agent=available && model.sizeBytes>AGENT && (online || cached?.web==true || options.web!=WebMode.NEVER && !previous.current.private)
+        // Un modèle assez fort choisit lui-même ses outils.
+        val capable=available && model.sizeBytes>AGENT
+        if(!retry && !online && !decided && !deep && files.isEmpty() && options.actions) {
+            if(act(input,oral)) return true
+            phoneOrder(input,capable=capable) { app.phone.findApp(it)!=null }?.takeIf { it.tool !in options.phoneOff }?.let { direct(input,it,oral);return true }
+        }
+        val kit=if(capable && !deep) kit else emptyList()
+        // Avec des connecteurs, une question de prix ou d’horaire n’est pas forcément pour le Web : le modèle tranche.
+        val suggested=!retry && !online && !decided && !deep && !previous.current.private && files.isEmpty() && options.web!=WebMode.NEVER && kit.none { it.id!=PHONE } && needsWeb(input)
+        val agent=capable && (online || cached?.web==true || options.web!=WebMode.NEVER && !previous.current.private)
         if(suggested && options.web==WebMode.ASK) {
             mutable.update { it.copy(ask=WebAsk(input,files,oral),error=null) }
             return true
@@ -394,7 +471,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val out=minOf(if(making) APP_TOKENS else pace.maxOutputTokens,if(making) limit/2 else limit/3,if(oral) 260 else Int.MAX_VALUE)
                 val thinking=if(options.think && !oral && !making && !deep && pace.smooth && withContext(Dispatchers.IO) { engine.thinks(model) }) minOf(1024,limit/4) else 0
                 val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
-                val system=systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary,tools=agent)
+                val system=systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary,tools=agent,connectors=if(making) emptyList() else kit)
                 val body=StringBuilder()
                 val whole=mutableSetOf<String>()
                 val images=mutableListOf<ByteArray>()
@@ -452,6 +529,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 var turns=past.turns
                 var text=question
                 var tail=before.lastOrNull()?.id ?: thread.id
+                var uses=if(kit.isEmpty() || deep || making || prompt.files.isNotEmpty() || reuse.isNotEmpty()) 0 else 6
+                var open:Connector?=null
                 var left=if(agent && !deep && !making && prompt.files.isEmpty() && reuse.isEmpty() && !refused) (if(found.isEmpty()) 2 else 1) else 0
                 while(true) {
                     val request=ChatRequest(tail,step,system,turns,text,if(tail==(before.lastOrNull()?.id ?: thread.id)) images else emptyList(),out,thinking,asked=prompt.id,onThought={ piece ->
@@ -463,15 +542,44 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     var told=0
                     fun speak() { if(oral && answer.length>told) { spoken.tryEmit(Spoken(replyId,answer.substring(told))); told=answer.length } }
                     // Dès que la demande de recherche est complète, inutile de laisser le modèle inventer la suite.
-                    engine.reply(model,request).takeWhile { left==0 || !wishDone(answer.toString()) }.collect { chunk ->
+                    engine.reply(model,request).takeWhile { !(left>0 && wishDone(answer.toString())) && !(uses>0 && toolWishDone(answer.toString(),open)) }.collect { chunk ->
                         val first=answer.isEmpty()
                         answer.append(chunk)
-                        if(left>0 && maybeWish(answer.toString())) return@collect
+                        if(left>0 && maybeWish(answer.toString()) || kit.isNotEmpty() && maybeTool(answer.toString(),open)) return@collect
                         if(first || mutable.value.webStatus!=null) mutable.update { it.copy(loading=false,webStatus=null,steps=emptyList()) }
                         speak()
                         val now=SystemClock.elapsedRealtime()
                         if(now-frame>=33) { publish(); frame=now }
                     }
+                    val tool=if(uses>0) toolWish(answer.toString(),kit,open) else null
+                    if(tool!=null) {
+                        val reply=answer.toString().trim()
+                        answer.setLength(0)
+                        turns=turns+Turn(true,text)+Turn(false,reply)
+                        uses--
+                        when(tool) {
+                            is Wish.Connect -> {
+                                open=tool.connector
+                                if(open==null) uses=0
+                                mutable.update { it.copy(webStatus="Minot ouvre ${tool.connector?.name ?: "ses outils"}…") }
+                                text=tool.connector?.let { stepPrompt(it,input,if(limit>SMALL_WINDOW) 5000 else 2600) } ?: "Ce connecteur n’existe pas. Réponds à ma demande sans connecteur."
+                            }
+                            is Wish.Call -> {
+                                val done=use(open!!,tool.tool,tool.arguments,if(open?.id==PHONE) minOf(rooms.web,5000) else rooms.web.coerceIn(1500,6000))
+                                pending=pending.dropLast(1)+pending.last().let { it.copy(uses=it.uses+done) }
+                                show(pending)
+                                mutable.update { it.copy(webStatus="Minot réfléchit…") }
+                                // Un refus ne se redemande pas.
+                                if(done.output=="l’utilisateur a refusé" || done.output=="l’accès n’a pas été autorisé") uses=0
+                                text=resultPrompt(done,uses==0)
+                            }
+                        }
+                        tail=step
+                        step=history.nextId()
+                        continue
+                    }
+                    // Plus d’essai possible : mieux vaut le dire que d’afficher un appel brut.
+                    if(uses==0 && kit.isNotEmpty() && toolWish(answer.toString(),kit,open).let { it is Wish.Connect || it is Wish.Call && it.tool.isNotEmpty() }) { answer.setLength(0);answer.append("Je n’ai pas réussi à utiliser mes outils pour cette demande. Dis-la autrement, ou plus simplement.") }
                     val terms=if(left>0) wished(answer.toString()) else null
                     if(terms==null) { speak(); break }
                     val reply=answer.toString().trim()
@@ -483,9 +591,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         return@launch
                     }
                     turns=turns+Turn(true,text)+Turn(false,reply)
-                    search(terms)
+                    // Une notification piégée ne doit pas pouvoir faire sortir tes données par une recherche.
+                    val free=mutable.value.current.messages.none { m -> m.uses.any { it.private } } ||
+                        pass(Gate("Chercher sur le Web ?","Cette discussion contient des données de ton téléphone. Seuls ces mots partiraient vers un moteur de recherche.","Chercher",terms))
+                    if(free) search(terms)
                     mutable.update { it.copy(webStatus="Minot lit les pages…") }
-                    text=if(found.isEmpty()) input+NOTHING else asQuestion(input,found,rooms.web,terms)
+                    text=if(!free) input+"\n\n(Réponds sans chercher sur Internet.)" else if(found.isEmpty()) input+NOTHING else asQuestion(input,found,rooms.web,terms)
                     tail=step
                     step=history.nextId()
                     left--
@@ -635,7 +746,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val s=mutable.value
         if(s.current.private) history.delete(s.current)
     }
-    private companion object { const val KEPT="Retenu : "
+    private fun gateFor(need:String)=when(need) {
+        NOTICES -> Gate("Lire tes notifications ?","Active Minot dans la liste d’Android, puis reviens. Elles sont lues seulement quand tu le demandes et ne sont jamais envoyées.\nSi Android parle de « réglages restreints » : Réglages → Applications → Minot → ⋮ → Autoriser les paramètres restreints.","Ouvrir la liste",need=need)
+        android.Manifest.permission.READ_CALENDAR -> Gate("Lire ton agenda ?","Minot lit tes rendez-vous sur ton téléphone, seulement quand tu le demandes.","Autoriser",need=need)
+        android.Manifest.permission.READ_CONTACTS -> Gate("Lire tes contacts ?","Minot y cherche le numéro, sur ton téléphone. Rien n’est envoyé.","Autoriser",need=need)
+        else -> Gate("Afficher des notifications ?","Il faut cet accord pour que ton rappel apparaisse.","Autoriser",need=need)
+    }
+    internal companion object { private const val KEPT="Retenu : "
         /** Taille à partir de laquelle un modèle décide correctement de chercher. */
         const val AGENT=1_900_000_000L
         const val NOTHING="\n\n(La recherche sur Internet n’a rien donné. Réponds avec ce que tu sais et précise que c’est à vérifier.)" }

@@ -41,7 +41,7 @@ enum class Glyph {
     PAUSE, CHECK, SEARCH, COPY, TRASH, DOWNLOAD, ARROW, MODELS,
     SETTINGS, REFRESH, LOCK, DEVICE, EDIT,
     CAMERA, IMAGE, FILE, CALL, HANGUP, BRAIN, MUTE, GAUGE, TURN,
-    SHARE, PIN, SOUND, BOOKS, CLOCK, MORE, GLOBE, EYE, BOLT, HEART
+    SHARE, PIN, SOUND, BOOKS, CLOCK, MORE, GLOBE, EYE, BOLT, HEART, PLUG, BELL
 }
 
 @Composable
@@ -76,6 +76,8 @@ fun Mark(glyph: Glyph, tint: Color = colors.onSurface, size: Dp = 22.dp) {
             Glyph.EYE -> {r(4,2,4);r(2,3,2);r(8,3,2);r(1,4,1,4);r(10,4,1,4);r(2,8,2);r(8,8,2);r(4,9,4);r(5,5,2,2);r(4,5,1,2)}
             Glyph.BOLT -> {r(6,1,3);r(5,2,3);r(4,3,3);r(3,4,3);r(2,5,7);r(5,6,3);r(4,7,3);r(4,8,2);r(3,9,2);r(3,10)}
             Glyph.HEART -> {r(2,2,3);r(7,2,3);r(1,3,10,3);r(2,6,8);r(3,7,6);r(4,8,4);r(5,9,2)}
+            Glyph.PLUG -> {r(3,1,1,3);r(8,1,1,3);r(2,4,8,2);r(3,6,6);r(4,7,4);r(5,8,2,3)}
+            Glyph.BELL -> {r(5,1,2);r(4,2,4);r(3,3,6,4);r(2,7,8);r(1,8,10);r(5,10,2)}
             Glyph.PLUS -> {r(5,1,2,10);r(1,5,10,2)}
             Glyph.CLOSE -> for(i in 2..9) { r(i,i,1,2); r(11-i,i,1,2) }
             Glyph.SEARCH -> {r(3,1,4); r(3,8,4); r(1,3,1,4);r(8,3,1,4)
@@ -255,14 +257,15 @@ fun Choices(labels:List<String>,index:Int,choose:(Int)->Unit) {
 }
 /** Champ de saisie d’une ligne, avec son icône. */
 @Composable
-internal fun Field(value:String,hint:String,change:(String)->Unit,modifier:Modifier=Modifier,icon:Glyph?=null,name:String?=null,end:@Composable ()->Unit={}) {
+internal fun Field(value:String,hint:String,change:(String)->Unit,modifier:Modifier=Modifier,icon:Glyph?=null,name:String?=null,hidden:Boolean=false,end:@Composable ()->Unit={}) {
     var focused by remember { mutableStateOf(false) }
     val line by animateColorAsState(if(focused) Leaf else colors.outlineVariant,label="champ")
     Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer).border(1.dp,line,MaterialTheme.shapes.medium)
         .heightIn(min=50.dp).padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
         if(icon!=null) Mark(icon,colors.onSurfaceVariant,17.dp)
         androidx.compose.foundation.text.BasicTextField(value,change,Modifier.weight(1f).onFocusChanged { focused=it.isFocused }.semantics { if(name!=null) contentDescription=name }.padding(horizontal=if(icon!=null) 11.dp else 0.dp,vertical=13.dp),
-            singleLine=true,textStyle=fonts.bodyLarge.copy(color=colors.onSurface),cursorBrush=androidx.compose.ui.graphics.SolidColor(Leaf)) { inner ->
+            singleLine=true,visualTransformation=if(hidden) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions=if(hidden) androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default,textStyle=fonts.bodyLarge.copy(color=colors.onSurface),cursorBrush=androidx.compose.ui.graphics.SolidColor(Leaf)) { inner ->
             Box { if(value.isEmpty()) Text(hint,style=fonts.bodyLarge,color=colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis); inner() }
         }
         end()

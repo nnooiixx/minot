@@ -169,7 +169,7 @@ class Backups(private val app: MinotApplication) {
         "Restauration terminée : $threads discussion(s) ajoutée(s) ou mise(s) à jour, $facts information(s) en mémoire."
     }
 
-    private fun extra(name: String, bytes: ByteArray) = when (name) { "shelf" -> app.shelf.merge(String(bytes)); "reminders" -> app.reminders.merge(String(bytes)); else -> {} }
+    private fun extra(name: String, bytes: ByteArray) = when (name) { "shelf" -> app.shelf.merge(String(bytes)); "reminders" -> app.reminders.merge(String(bytes)); "lists" -> if (!app.vault.has(name)) app.vault.write(name, bytes) else {}; else -> {} }
 
     private fun settings(): String = app.settings.options.value.run {
         JSONObject().put("theme", theme).put("motion", motion).put("haptics", haptics).put("web", web.name).put("finder", finder.name).put("memory", memory)
@@ -192,6 +192,6 @@ class Backups(private val app: MinotApplication) {
     }
     private companion object {
         val PREFIXES = listOf("b-", "d-", "t-")
-        val FILES = listOf("facts", "shelf", "reminders")
+        val FILES = listOf("facts", "shelf", "reminders", "lists")
     }
 }

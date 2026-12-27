@@ -38,6 +38,7 @@ enum class Sprite(val rows: List<String>) {
         "....BBBB....")),
     IDEA(listOf("....YY....",".Y......Y.","...YYYY...","..YWYYYA..","O.YWYYYA.O","..AYYYAA..","...AAAA...","...OOOO...","....RR....","....DD....")),
     WRITE(listOf(".......OO.","......YPRO",".....YAVR.","....YAAO..","...YAAO...","..YAAO....",".YAAO.....",".WAO......","IW...FFFFF","..........")),
+    PLUG(listOf("...Y..Y...","...Y..Y...","..LLLLLL..","..GGGGGG..","..GGGGGT..","...GGTT...","....TT....","....TT....","...TT.....","TTTT......")),
     CODE(listOf("......C...", ".....CC...", "..B..C.B..",".BB.C..BB.","BB..C...BB",".VV.C..VV.","..V.C..V..","...PP.....","...P......","..........")),
     COMPASS(listOf("...CCCC...","..CBBBBB..",".CBWWWWBB.","CBWWWFRWWB","CBWWFRRWWB","CBWBBRWWWB","CBWBBWWWWB",".BBWWWWBB.","..BBBBBB..","...VVVV...")),
     MOUNTAIN(listOf(".......YY...", "......YYYA..","......YAA...", "....WW......","...WCWW..C..","..CBBCCWCBC.",".CBBCBBCCBBB","BBBCBBVBBVVB","BVBBVPVVPVVV","VVVPPVVVVVVV")),

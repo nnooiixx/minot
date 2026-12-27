@@ -84,6 +84,19 @@ class TestApp : MinotApplication() {
             else -> throw java.io.IOException("quota")
         }
     } }
+    /** Arguments reçus par le faux serveur MCP, qui répond avec de vrais vols. */
+    val sent = mutableListOf<String>()
+    private val recorded by lazy { org.json.JSONObject(TestApp::class.java.getResource("/mcp.json")!!.readText()) }
+    override val connectors by lazy { fr.minot.tools.Connectors(vault, scope, fr.minot.tools.Mcp { url, _, body ->
+        if ("panne" in url) throw fr.minot.tools.McpFailure("Serveur injoignable : pas de réponse à temps.")
+        val result = when (body.getString("method")) {
+            "initialize" -> org.json.JSONObject("""{"protocolVersion":"2025-06-18","serverInfo":{"name":"Maison"}}""")
+            "tools/list" -> org.json.JSONObject().put("tools", recorded.getJSONArray("flightTool"))
+            "tools/call" -> { sent += body.getJSONObject("params").toString(); recorded.getJSONObject("flights") }
+            else -> null
+        }
+        fr.minot.tools.McpReply(if (result == null) 202 else 200, null, result?.let { org.json.JSONObject().put("result", it) })
+    }) }
     val visited = mutableListOf<String>()
     override val web by lazy {
         WebReader { url ->

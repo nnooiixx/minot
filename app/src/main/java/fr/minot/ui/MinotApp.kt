@@ -28,7 +28,7 @@ import fr.minot.ai.ModelRole
 import fr.minot.ui.theme.*
 import kotlinx.coroutines.launch
 
-private enum class Page { Welcome, Chat, Models, Settings, Memory, Bench, Camera, Shelf }
+private enum class Page { Welcome, Chat, Models, Settings, Memory, Bench, Camera, Shelf, Connectors }
 
 @Composable
 fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Unit={}) {
@@ -149,7 +149,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
         Surface(Modifier.fillMaxSize(),color=colors.background) {
             if(calling.on) {
                 Box(Modifier.fillMaxSize()) {
-                    CallScreen(calling,chatState.ask,call::mouth,call::tap,call::mute,call::hangUp,{ agree,always -> chat.answerAsk(agree,always) },chatState.action,chat::answerAction)
+                    CallScreen(calling,chatState.ask,call::mouth,call::tap,call::mute,call::hangUp,{ agree,always -> chat.answerAsk(agree,always) },chatState.action,chat::answerAction,chatState.gate,chat::answerGate)
                 }
                 BackHandler { call.hangUp() }
                 return@Surface
@@ -193,7 +193,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                     {active?.let { if(it.downloading) models.cancel(it.model) else fetch(it.model) } },
                                     {page=Page.Camera},::talk,{page=Page.Shelf},{ changeThread(it) },{ item ->
                                         if(!busy) { if(!item.selected) { chat.unload();models.select(item.model) }; app.settings.update { it.copy(auto=false) } }
-                                    }),catalog
+                                    },{page=Page.Connectors}),catalog
                             )
                             Page.Models -> ModelsPage(models,catalog,tab,{tab=it},detail,{detail=it},busy,
                                 onUse={ item ->
@@ -205,7 +205,12 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                     models.delete(item.model)
                                 },fetch=::fetch,back=::home)
                             Page.Settings -> SettingsPage(app,call,catalog,section,{section=it},SettingsRoutes({page=Page.Memory},{page=Page.Bench},{browse(2)},updates::checkNow,
-                                if(chatState.loaded!=null && !busy) chat::unload else null,::home,{page=Page.Welcome}))
+                                if(chatState.loaded!=null && !busy) chat::unload else null,::home,{page=Page.Welcome},{page=Page.Connectors}))
+                            Page.Connectors -> ConnectorsPage(app,(active?.model?.sizeBytes ?: 0)>ChatViewModel.AGENT,{ example ->
+                                if(chatState.current.messages.isNotEmpty() && !busy) chat.open(null)
+                                drafts[chat.state.value.current.id]=example
+                                home()
+                            },::home)
                             Page.Memory -> MemoryPage(app,chatState.recent.size,busy,chat::deleteAll,::home)
                             Page.Shelf -> catalog.firstOrNull { it.model.role==ModelRole.MEANING }.let { m -> ShelfPage(app,m,{ m?.let { fetch(it.model) } },{ m?.let { models.cancel(it.model) } },::home) }
                             Page.Bench -> BenchPage(active?.takeIf { it.downloaded }?.model,busy) { page=Page.Settings }

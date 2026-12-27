@@ -16,7 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
 @Composable
-fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Unit, mute: () -> Unit, hangUp: () -> Unit, answer: (Boolean, Boolean) -> Unit, action: ActionAsk? = null, act: (Boolean) -> Unit = {}) {
+fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Unit, mute: () -> Unit, hangUp: () -> Unit, answer: (Boolean, Boolean) -> Unit, action: ActionAsk? = null, act: (Boolean) -> Unit = {}, gate: Gate? = null, pass: (Boolean, Boolean) -> Unit = { _, _ -> }) {
     val touch = rememberTouch()
     val window = LocalActivity.current?.window
     // Le micro ne reste jamais ouvert en arrière-plan.
@@ -57,6 +57,7 @@ fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Un
             }
             action?.let { ActionConsent(it, act) }
             ask?.let { WebConsent(it, answer) }
+            gate?.let { GateCard(it, pass) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Round(if (state.phase == Phase.Muted) Glyph.MIC else Glyph.MUTE, if (state.phase == Phase.Muted) "Rouvrir le micro" else "Couper le micro", false) { touch.tick(); mute() }

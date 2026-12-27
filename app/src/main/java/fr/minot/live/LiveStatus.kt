@@ -24,6 +24,7 @@ internal fun liveStatus(s: ChatUiState): LiveStatus? {
     fun of(stage: Stage, title: String, text: String, percent: Int? = null, chip: String = stage.chip) = LiveStatus(stage, title, if (hidden) "Discussion privée" else text.replace(Regex("\\s+"), " ").trim().take(180), percent, chip)
     val work = s.webStatus.orEmpty()
     return when {
+        s.gate != null -> of(Stage.WAKE, "Minot attend ton accord", s.gate.title, chip = "Accord ?")
         last != null && !last.fromUser -> {
             val words = last.text.split(Regex("\\s+")).count { it.isNotBlank() }
             // La fin du texte : on suit l’écriture en direct.
@@ -41,6 +42,7 @@ internal fun liveStatus(s: ChatUiState): LiveStatus? {
         work.startsWith("Minot réfléchit") -> of(Stage.THINK, "Minot réfléchit", work.substringAfter("… ", "") + " · " + question)
         work.startsWith("Minot lit…") -> Regex("(\\d+) %").find(work)?.groupValues?.get(1)?.toInt().let { of(Stage.READ, "Minot lit", work.substringAfter("… "), it, if (it == null) Stage.READ.chip else "$it %") }
         "Lecture" in work || "lit les pages" in work || "photo" in work || "document" in work -> of(Stage.READ, if ("photo" in work) "Minot regarde la photo" else "Minot lit", work)
+        "interroge" in work || "Minot ouvre" in work -> of(Stage.SEARCH, work.trimEnd('…'), question)
         work.isNotEmpty() -> of(Stage.SEARCH, "Minot cherche", work)
         else -> of(Stage.THINK, "Minot réfléchit", question)
     }

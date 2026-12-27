@@ -23,6 +23,8 @@ data class ChatMessage(
     val card: String? = null,
     /** Demande traitée par une recherche approfondie. */
     val quest: Boolean = false,
+    /** Outils utilisés pour répondre. */
+    val uses: List<fr.minot.tools.Use> = emptyList(),
 )
 
 data class ThreadData(
@@ -45,6 +47,7 @@ internal fun ThreadData.toJson(): String = JSONObject()
         messages.forEach { m ->
             put(JSONObject().put("id", m.id).put("text", m.text).put("user", m.fromUser).put("web", m.web)
                 .put("notice", m.notice).put("memo", m.memo).put("thought", m.thought).put("card", m.card).put("quest", m.quest)
+                .put("uses", JSONArray(m.uses.map { u -> JSONObject().put("connector", u.connector).put("tool", u.tool).put("input", u.input).put("output", u.output.take(4000)).put("ok", u.ok).put("private", u.private) }))
                 .put("sources", JSONArray().apply { m.sources.forEach { s ->
                     put(JSONObject().put("title", s.title).put("url", s.url).put("excerpt", s.excerpt).put("date", s.date).put("icon", s.icon))
                 } })
@@ -68,7 +71,8 @@ internal fun threadFromJson(raw: String): ThreadData {
                 m.optJSONArray("files").objects().mapNotNull { f ->
                     Kind.entries.firstOrNull { it.name == f.optString("kind") }?.let { Attachment(it, f.getString("key"), f.getString("name"), f.optInt("pages"), f.optString("text")) }
                 },
-                m.textOrNull("memo"), m.textOrNull("thought"), m.textOrNull("card"), m.optBoolean("quest"))
+                m.textOrNull("memo"), m.textOrNull("thought"), m.textOrNull("card"), m.optBoolean("quest"),
+                m.optJSONArray("uses").objects().map { u -> fr.minot.tools.Use(u.optString("connector"), u.optString("tool"), u.optString("input"), u.optString("output"), u.optBoolean("ok"), u.optBoolean("private")) })
         },
     )
 }

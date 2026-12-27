@@ -26,8 +26,8 @@ class Performer(private val context: Context, private val reminders: Reminders) 
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, action.at).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, action.at + 3_600_000L).putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, action.allDay),
             "« ${action.title} » est prêt dans ton agenda pour ${spell(action.at, !action.allDay)}. Vérifie et enregistre.", "Aucune application d’agenda n’a répondu.")
         is PhoneAction.Message -> launch(if (action.mail) Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).putExtra(Intent.EXTRA_TEXT, action.body)
-                else Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).putExtra("sms_body", action.body),
-            "Brouillon prêt : « ${action.body} ». Choisis le destinataire et envoie-le toi-même.", "Aucune application n’accepte ce brouillon. Copie-le : « ${action.body} »")
+                else Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + action.to?.filter { it.isDigit() || it == '+' }?.takeIf { it.length > 2 }.orEmpty())).putExtra("sms_body", action.body),
+            "Brouillon prêt : « ${action.body} ». Vérifie le destinataire et envoie-le toi-même.", "Aucune application n’accepte ce brouillon. Copie-le : « ${action.body} »")
         is PhoneAction.Reply -> action.text
     }
     private fun launch(intent: Intent, done: String, failed: String): String =

@@ -26,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class SettingsRoutes(val memory: () -> Unit, val bench: () -> Unit, val storage: () -> Unit, val update: () -> Unit, val unload: (() -> Unit)?, val back: () -> Unit, val intro: () -> Unit = {})
+class SettingsRoutes(val memory: () -> Unit, val bench: () -> Unit, val storage: () -> Unit, val update: () -> Unit, val unload: (() -> Unit)?, val back: () -> Unit, val intro: () -> Unit = {}, val connect: () -> Unit = {})
 
 enum class Section(val title: String, val detail: String, val glyph: Glyph) {
     LOOK("Apparence", "Thème, animations, vibrations", Glyph.EYE),
@@ -57,7 +57,8 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                 when (shown) {
                     null -> {
                         Panel {
-                            Section.entries.forEachIndexed { i, s -> if (i > 0) Rule(); OptionRow(s.glyph, s.title, s.detail) { open(s) } }
+                            OptionRow(Glyph.PLUG, "Connecteurs", "Agir sur le téléphone, vols, serveurs MCP", go.connect)
+                            Section.entries.forEach { s -> Rule(); OptionRow(s.glyph, s.title, s.detail) { open(s) } }
                             Rule()
                             OptionRow(Glyph.LOCK, "Mémoire et données", "Souvenirs, rappels, sauvegarde", go.memory)
                         }
@@ -124,7 +125,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                         }
                         Heading("Confidentialité")
                         Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots, choisis par Minot, à Exa ou Parallel (méthode rapide), Brave (si tu as une clé), DuckDuckGo, Qwant ou Wikipédia. Exa et Parallel peuvent conserver les recherches. Minot ouvre aussi certaines pages trouvées. La météo envoie seulement le nom de la ville à Open-Meteo, ou sa position à l’institut norvégien. " +
-                            "Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+                            "Les services branchés dans Connecteurs reçoivent ce que tu acceptes de leur envoyer. Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
                         Caption("Police Geist, licence SIL OFL 1.1")
                     }
                 }

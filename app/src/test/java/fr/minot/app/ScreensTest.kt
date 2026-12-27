@@ -196,6 +196,22 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Envoyer").performClick()
         wait("Plus court"); shot("enquete")
     }
+    @Test fun connectors() {
+        app.install("gemma4-e4b"); app.settings.update { it.copy(auto = false) }
+        rule.setContent { MinotApp() }
+        rule.onNodeWithText("Connecteurs").performClick(); wait("Agir sur le téléphone"); shot("connecteurs")
+        rule.onNodeWithContentDescription("Brancher Vols").performScrollTo().performClick(); wait("Essayer"); shot("connecteurs-services")
+        rule.onNodeWithText("Ajouter un serveur").performScrollTo().performClick(); wait("Ajouter un serveur MCP"); shot("connecteurs-ajout", "Ajouter un serveur MCP")
+        rule.onNodeWithContentDescription("Adresse").performTextInput("maison.exemple.fr/mcp"); rule.onNodeWithContentDescription("Nom").performTextInput("Maison"); rule.onNodeWithContentDescription("Utilité").performTextInput("lumières"); rule.onNodeWithText("Ajoute seulement", substring = true).assertExists(); rule.onAllNodesWithText("Brancher").onLast().performScrollTo().performClick()
+        wait("Débrancher ce serveur"); rule.onNodeWithText("Débrancher ce serveur").performScrollTo().performClick(); wait("Son adresse et son jeton"); rule.onNodeWithText("Débrancher").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Vols").performScrollTo().performClick(); wait("Lire sans demander"); shot("connecteur-vols", "Lire sans demander"); rule.onNodeWithText("Actif").performClick(); rule.onNodeWithText("Actif").performClick()
+        rule.onNodeWithText("Débrancher ce serveur").performScrollTo().performClick(); wait("Son adresse et son jeton"); rule.onNodeWithText("Débrancher").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Brancher Vols").performScrollTo().performClick(); rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("Essayer Vols").fetchSemanticsNodes().isNotEmpty() }
+        app.fake.answer = { r -> when { "Résultat de" in r.prompt -> listOf("Le moins cher est à **69 €**, avec une escale à Nantes : départ 6 h 45, arrivée 19 h 20.\n\nLe vol direct est à **82 €**, de 10 h 45 à 12 h 10."); "Outils du connecteur" in r.prompt -> listOf("{\"outil\":\"search-flight\",\"arguments\":{\"flyFrom\":\"Marseille\",\"flyTo\":\"Lisbonne\",\"departureDate\":\"14/02/2027\"}}"); else -> listOf("CONNECTEUR: vols\n") } }
+        rule.onNodeWithContentDescription("Essayer Vols").performScrollTo().performClick(); wait("Trouve-moi un vol")
+        rule.onNodeWithContentDescription("Envoyer").performClick(); wait("Demander à Vols ?"); shot("connecteur-accord")
+        rule.onNodeWithText("Envoyer").performClick(); wait("69 €"); rule.onNodeWithText("Vols · search flight").performClick(); shot("connecteur-reponse")
+    }
     @Test fun questSteps() {
         rule.setContent { Frame { Column(Modifier.padding(18.dp)) { QuestCard(listOf(fr.minot.web.QuestStep("Prix du vélo électrique 2026", true, 3), fr.minot.web.QuestStep("Avis vélo électrique", true, 2), fr.minot.web.QuestStep("Limites batterie vélo"), fr.minot.web.QuestStep("Vélo ou scooter"), fr.minot.web.QuestStep("Rédiger le rapport"))) } } }
         rule.onNodeWithText("5 pages lues").assertIsDisplayed(); shot("enquete-etapes")
