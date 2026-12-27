@@ -24,6 +24,7 @@ import kotlin.math.*
 @Composable
 internal fun ticks(step: Int = 90, start: Int = 0): State<Int> {
     val motion = Motion.current
+    val calm by rememberUpdatedState(Calm.current)
     val now = remember { mutableIntStateOf(start) }
     if (motion) LaunchedEffect(step) {
         var first = 0L
@@ -34,7 +35,7 @@ internal fun ticks(step: Int = 90, start: Int = 0): State<Int> {
                 if (next != now.intValue) now.intValue = next
             }
             // Entre deux pas, l’écran peut se reposer.
-            kotlinx.coroutines.delay((step - 12L).coerceAtLeast(1))
+            kotlinx.coroutines.delay((step * (if (calm) 2 else 1) - 12L).coerceAtLeast(1))
         }
     }
     return now

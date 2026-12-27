@@ -119,7 +119,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
     val downloading=selected?.downloading==true
     val installed=selected?.downloaded==true
     val fullName=if(options.auto) "Auto"+(state.loaded?.let { id -> app.modelManager.models.firstOrNull { it.id==id } }?.let { " · "+it.name } ?: "") else selected?.model?.name ?: "Modèles"
-    val sees=selected?.model?.vision==true || options.auto && app.modelManager.models.any { it.vision && app.modelManager.isDownloaded(it) }
+    val sees=selected?.model?.vision==true || options.auto && catalog.any { it.model.vision && it.downloaded }
     val private=state.current.private
     val ready=draft.isNotBlank() || state.attached.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
@@ -131,7 +131,8 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                     if(private) Mark(Glyph.LOCK,colors.primary,16.dp)
                     Column(Modifier.weight(1f,fill=false),horizontalAlignment=Alignment.CenterHorizontally) {
                         Text(if(private)"Discussion privée" else if(installed) fullName else "Groak",style=fonts.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        state.accelerator?.takeIf { !private }?.let { Caption(it.label+if(state.filled>0 && !empty) " · ${state.filled} %" else "",colors.secondary) }
+                        if(state.preparing && !private) Caption("Préparation…",colors.secondary)
+                        else state.accelerator?.takeIf { !private }?.let { Caption(it.label+if(state.filled>0 && !empty) " · ${state.filled} %" else "",colors.secondary) }
                     }
                     Mark(Glyph.DOWN,colors.onSurfaceVariant,15.dp)
                 }

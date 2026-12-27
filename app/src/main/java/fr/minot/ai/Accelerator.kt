@@ -57,6 +57,11 @@ class AcceleratorStore(context: Context) {
         putLong(avoidKey(modelId, route), if (lasting) Long.MAX_VALUE else System.currentTimeMillis() + 6 * 3_600_000L)
         putString(INCIDENTS, journal(label, why))
     }
+    /** Écarte plusieurs routes six heures, pour une seule raison. */
+    fun avoid(modelId: String, routes: List<String>, label: String, why: String) = preferences.edit(commit = true) {
+        routes.forEach { putLong(avoidKey(modelId, it), System.currentTimeMillis() + 6 * 3_600_000L) }
+        putString(INCIDENTS, journal(label, why))
+    }
     fun note(label: String, why: String) = preferences.edit(commit = true) { putString(INCIDENTS, journal(label, why)) }
     private fun journal(label: String, why: String) = (incidents() + (label + " : " + why.trim().take(700).ifEmpty { "sans explication" })).takeLast(5).joinToString("\u0001")
     fun avoided(modelId: String, route: String) = preferences.getLong(avoidKey(modelId, route), 0) > System.currentTimeMillis()
@@ -91,7 +96,9 @@ class AcceleratorStore(context: Context) {
         preferences.getString("fastest:$modelId", null)?.let { name -> Accelerator.entries.firstOrNull { it.name == name } }
 
     fun rememberFastest(modelId: String, accelerator: Accelerator) =
-        preferences.edit { putString("fastest:$modelId", accelerator.name) }
+        preferences.edit { putString("fastest:$modelId", accelerator.name); putString("swift:$modelId", accelerator.name) }
+    /** Le plus rapide pour un modèle long. Les mesures d’avant la version 0.16 ne comptent pas : son moteur GPU n’était pas le même. */
+    fun swift(modelId: String): Accelerator? = preferences.getString("swift:$modelId", null)?.let { name -> Accelerator.entries.firstOrNull { it.name == name } }
 
     /** Nombre de cœurs le plus rapide, mesuré sur ce téléphone, ou 0. [engine] : « lite » ou « long ». */
     fun threads(engine: String): Int = preferences.getInt("threads:$engine", 0)

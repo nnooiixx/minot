@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class ModelUiState(
@@ -78,7 +79,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
             mutableCatalogState.update { it.copy(refreshing = true, error = null) }
             try {
                 val result = manager.refreshCatalog(force)
-                refreshFiles()
+                withContext(Dispatchers.IO) { refreshFiles() }
                 mutableCatalogState.value = CatalogUiState(
                     refreshing = false,
                     updatedAt = result.updatedAt,

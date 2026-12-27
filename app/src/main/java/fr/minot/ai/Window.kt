@@ -81,7 +81,7 @@ internal fun roomsFor(window: Int, fast: Boolean, exact: Boolean = true): Rooms 
         return Rooms(reading, reading.coerceAtMost(3600), if (window > 2000) 1200 else 0, 1600, 1400, 220)
     }
     // GPU imprécis : des extraits courts restent dans la zone où les chiffres sont sûrs.
-    val reading = if (exact && fast && window > 40_000) window * 2 else minOf(window * 5 / 4, if (!exact) 5200 else if (fast) 36_000 else if (window > 40_000) 24_000 else 9000)
+    val reading = if (exact && fast && window > 40_000) minOf(window * 2, 60_000) else minOf(window * 5 / 4, if (!exact) 5200 else if (fast) 36_000 else if (window > 40_000) 24_000 else 9000)
     return Rooms(reading, reading.coerceAtMost(if (fast && exact) 8800 else 3600), minOf(window / 3, if (fast && exact) 6000 else 2400),
         if (window >= 12_000) 4800 else 3200, 3000, if (window >= 12_000) 600 else 420, whole = if (exact && window > 40_000) maxOf(reading, minOf(window * 3 / 2, 150_000)) else reading)
 }

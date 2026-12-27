@@ -86,6 +86,8 @@ struct Session {
     llama_sampler *sampler = nullptr;
     llama_sampler *greedy = nullptr;
     bool owner = false;
+    /** Jetons lus d’un coup. */
+    uint32_t lot = 128;
     llama_pos position = 0;
     std::map<int, std::vector<uint8_t>> marks;
     int next_mark = 1;
@@ -131,14 +133,18 @@ void fail(JNIEnv *env, const char *fallback) {
     if (jclass type = env->FindClass("java/lang/IllegalStateException")) env->ThrowNew(type, safe.c_str());
 }
 
-/** De petits lots : moins de mémoire, un arrêt rapide, et des calculs assez courts pour ne pas bloquer le GPU. */
-constexpr uint32_t BATCH = 128;
+/** De petits lots : moins de mémoire et un arrêt rapide. Le GPU en lit deux fois plus à la fois, son calcul y gagne. */
+constexpr uint32_t BATCH = 128, GPU_BATCH = 256;
+/** Au-delà, chaque lot compare trop de jetons : des lots courts évitent d’occuper le GPU trop longtemps. */
+constexpr int FAR = 32768;
 
-bool start(Session &s, int tokens, bool gpu, int threads) {
+/** [whole] : contexte en 16 bits, comme sur GPU. Il peut alors recevoir une discussion commencée sur GPU. */
+bool start(Session &s, int tokens, bool gpu, int threads, bool whole = false) {
+    if (gpu) s.lot = GPU_BATCH;
     auto params = llama_context_default_params();
     params.n_ctx = tokens;
-    params.n_batch = BATCH;
-    params.n_ubatch = BATCH;
+    params.n_batch = s.lot;
+    params.n_ubatch = s.lot;
     params.n_seq_max = 1;
     params.n_threads = threads;
     params.n_threads_batch = threads;
@@ -148,10 +154,11 @@ bool start(Session &s, int tokens, bool gpu, int threads) {
     params.op_offload = gpu;
     params.swa_full = false;
     params.no_perf = true;
-    if (!gpu) { params.type_k = GGML_TYPE_Q8_0; params.type_v = GGML_TYPE_Q8_0; }
+    if (!gpu && !whole) { params.type_k = GGML_TYPE_Q8_0; params.type_v = GGML_TYPE_Q8_0; }
     s.context = llama_init_from_model(s.model, params);
     if (!s.context) return false;
     s.batch = llama_batch_ext_init(s.context);
+    if (s.sampler) return true;
     s.sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     llama_sampler_chain_add(s.sampler, llama_sampler_init_top_k(64));
     llama_sampler_chain_add(s.sampler, llama_sampler_init_top_p(0.95f, 1));
@@ -171,7 +178,7 @@ bool settle(Session &s) {
 }
 
 /** Ouvre le petit modèle qui devine la suite. Il partage la mémoire du grand. Un échec le laisse simplement de côté. */
-void open_scout(Session &s, const char *path, int threads, bool gpu) {
+void open_scout(Session &s, const char *path, int threads, bool gpu, bool whole = false) {
     auto params = llama_model_default_params();
     ggml_backend_dev_t none[] = {nullptr};
     params.n_gpu_layers = gpu ? 999 : 0;
@@ -186,7 +193,7 @@ void open_scout(Session &s, const char *path, int threads, bool gpu) {
     context.n_threads = threads; context.n_threads_batch = threads;
     context.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     context.offload_kqv = gpu; context.op_offload = gpu; context.no_perf = true;
-    if (!gpu) { context.type_k = GGML_TYPE_Q8_0; context.type_v = GGML_TYPE_Q8_0; }
+    if (!gpu && !whole) { context.type_k = GGML_TYPE_Q8_0; context.type_v = GGML_TYPE_Q8_0; }
     s.scouting = llama_init_from_model(s.scout, context);
     // Seul un modèle qui lit la mémoire du grand est accepté : les autres demanderaient de tout relire.
     if (s.scouting && (llama_get_ctx_other(s.scouting) != s.context || llama_model_n_embd_out(s.scout) != llama_model_n_embd_out(s.model))) { llama_free(s.scouting); s.scouting = nullptr; }
@@ -258,6 +265,43 @@ int feed(Session &s, const llama_token *tokens, int count) {
     const int result = llama_process(s.context, LLAMA_PROCESS_TYPE_DECODE, s.batch);
     if (result == 0) { s.position += count; s.row = count - 1; s.history.insert(s.history.end(), tokens, tokens + count); }
     return result;
+}
+
+void close_context(Session &s) {
+    if (s.scout_batch) { llama_batch_ext_free(s.scout_batch); s.scout_batch = nullptr; }
+    if (s.scouting) { llama_free(s.scouting); s.scouting = nullptr; }
+    if (s.scout) { llama_model_free(s.scout); s.scout = nullptr; }
+    if (s.batch) { llama_batch_ext_free(s.batch); s.batch = nullptr; }
+    if (s.context) { llama_free(s.context); s.context = nullptr; }
+}
+
+/**
+ * Change la taille du contexte sans rien relire. Avec [file], les poids quittent le GPU et sont relus depuis le fichier par le processeur.
+ * L’ancien contexte est fermé avant d’ouvrir le nouveau : les deux ne tiendraient pas ensemble. Après un échec, la session est inutilisable.
+ */
+bool resize(Session &s, const char *file, const char *scout, int tokens, bool gpu, int threads) {
+    if (!settle(s) || s.position >= tokens) return false;
+    std::vector<uint8_t> state;
+    if (s.position > 0) {
+        state.resize(llama_state_seq_get_size(s.context, 0));
+        if (state.empty() || llama_state_seq_get_data(s.context, state.data(), state.size(), 0) == 0) return false;
+    }
+    close_context(s);
+    if (!gpu && *file) {
+        llama_model_free(s.model);
+        auto params = llama_model_default_params();
+        ggml_backend_dev_t none[] = {nullptr};
+        params.n_gpu_layers = 0; params.use_extra_bufts = false; params.devices = none;
+        s.model = llama_model_load_from_file(file, params);
+        if (!s.model) return false;
+    }
+    if (!start(s, tokens, gpu, threads, true)) return false;
+    // Avant de rendre la mémoire : le petit modèle la partage et l’efface en s’ouvrant.
+    if (*scout) open_scout(s, scout, threads, gpu, true);
+    if (!state.empty() && llama_state_seq_set_data(s.context, state.data(), state.size(), 0) == 0) return false;
+    s.row = -1;
+    s.plain = s.guessed = s.copied = Pace();
+    return true;
 }
 
 } // namespace
@@ -347,6 +391,20 @@ NATIVE(jlong, nativeOpen)(JNIEnv *env, jobject, jstring file, jstring scout, jin
     OTHERWISE(0, "Moteur long")
 }
 
+/** Agrandit le contexte en gardant la discussion. [file] non vide : passe du GPU au processeur. */
+NATIVE(jboolean, nativeResize)(JNIEnv *env, jobject, jlong handle, jstring file, jstring scout, jint tokens, jboolean gpu, jint threads) {
+    GUARDED
+    { std::lock_guard<std::mutex> guard(log_lock); last_error.clear(); }
+    const char *path = env->GetStringUTFChars(file, nullptr);
+    const char *helper = env->GetStringUTFChars(scout, nullptr);
+    const bool done = resize(*at(handle), path, helper, tokens, gpu, threads);
+    env->ReleaseStringUTFChars(file, path);
+    env->ReleaseStringUTFChars(scout, helper);
+    if (!done) fail(env, "Agrandissement");
+    return done;
+    OTHERWISE(false, "Agrandissement")
+}
+
 /** Second contexte sur les mêmes poids, pour un résumé qui ne dérange pas la discussion. */
 NATIVE(jlong, nativeFork)(JNIEnv *env, jobject, jlong handle, jint tokens, jboolean gpu, jint threads) {
     GUARDED
@@ -381,7 +439,7 @@ NATIVE(jintArray, nativeTokens)(JNIEnv *env, jobject, jlong handle, jbyteArray t
 NATIVE(jint, nativeRead)(JNIEnv *env, jobject, jlong handle, jintArray tokens, jint from) {
     GUARDED
     auto &s = *at(handle);
-    const int count = std::min<int>(BATCH, env->GetArrayLength(tokens) - from);
+    const int count = std::min<int>(s.position > FAR ? BATCH : s.lot, env->GetArrayLength(tokens) - from);
     if (count <= 0) return 0;
     if (s.position + count > (int) llama_n_ctx(s.context)) { fail(env, "Contexte plein"); return -1; }
     std::vector<llama_token> part(count);
@@ -421,7 +479,7 @@ NATIVE(jint, nativeImage)(JNIEnv *env, jobject, jlong handle, jstring eyes, jbyt
     const llama_pos before = s.position;
     if (before + mtmd_helper_get_n_pos(chunks.get()) >= (int) llama_n_ctx(s.context)) { fail(env, "Contexte plein"); return -1; }
     llama_pos after = before;
-    if (mtmd_helper_eval_chunks(sight.get(), s.context, chunks.get(), before, 0, BATCH, false, &after) != 0) { fail(env, "Image illisible"); return -1; }
+    if (mtmd_helper_eval_chunks(sight.get(), s.context, chunks.get(), before, 0, (int) s.lot, false, &after) != 0) { fail(env, "Image illisible"); return -1; }
     s.position = after;
     s.row = -1;
     s.history.resize(after, -1);
@@ -448,7 +506,7 @@ llama_token advance(Session &s, bool greedy) {
     const llama_token token = s.pending;
     if (llama_vocab_is_eog(vocab, token)) return -1;
     const auto start = Clock::now();
-    const int room = std::min<int>((int) llama_n_ctx(s.context) - s.position - 1, (int) BATCH - 1);
+    const int room = std::min<int>((int) llama_n_ctx(s.context) - s.position - 1, (int) s.lot - 1);
     std::vector<llama_token> draft;
     Pace *used = &s.plain;
     // Quelques jetons simples d’abord, puis un de temps en temps : ils disent si deviner fait vraiment gagner du temps ici.

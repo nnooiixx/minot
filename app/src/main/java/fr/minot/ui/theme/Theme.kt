@@ -21,6 +21,8 @@ val OnLeaf = Color(0xFF06210F)
 val Bands = listOf(Color(0xFFE4F24A), Color(0xFFA5E53C), Color(0xFF55CE4E), Color(0xFF17A04C), Color(0xFF0A6B3D))
 val Night = staticCompositionLocalOf { false }
 val Motion = staticCompositionLocalOf { true }
+/** Vrai pendant qu’un modèle se charge ou travaille sur le GPU : les dessins animés ralentissent pour garder le reste fluide. */
+val Calm = compositionLocalOf { false }
 
 private val day = lightColorScheme(
     primary = Color(0xFF0B7A3E), onPrimary = Color.White,

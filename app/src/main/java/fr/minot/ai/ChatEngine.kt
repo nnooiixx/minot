@@ -42,6 +42,8 @@ data class EngineStatus(
     val window: Int = 0,
     /** Premier chargement sur GPU : test de recopie des chiffres. */
     val checking: Boolean = false,
+    /** Fenêtre réellement ouverte, quand elle peut encore grandir jusqu’à [window]. */
+    val opened: Int = 0,
 )
 
 data class BenchResult(
@@ -98,7 +100,7 @@ class LiteRtEngine(
     /** Le modèle garde le réglage de réflexion du début de la conversation : en changer impose de la rouvrir. */
     private class Live(val conversation: Conversation, val system: String, val thinks: Boolean, var tail: Long, var fresh: Boolean = false)
 
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "Groak-LLM") }.asCoroutineDispatcher()
+    private val worker = Executors.newSingleThreadExecutor { Thread({ android.os.Process.setThreadPriority(YIELDING); it.run() }, "Groak-LLM") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
     private val lock = Mutex()
     private val mutable = MutableStateFlow(EngineStatus())
@@ -388,6 +390,8 @@ class LiteRtEngine(
 
     private companion object {
         const val IMAGE_TOKENS = 300
+        /** Un peu moins prioritaire que l’affichage. Les fils de calcul créés par le moteur en héritent. */
+        const val YIELDING = 4
         /** Sur processeur, Google conseille l’écriture anticipée pour E4B seulement : les petits modèles y perdent parfois. */
         const val CPU_DRAFTS = 3_000_000_000L
         /** Jetons à partir desquels une discussion lue mérite d’être gardée. */

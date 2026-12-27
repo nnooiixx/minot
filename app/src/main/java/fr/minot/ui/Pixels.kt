@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
+import fr.minot.ui.theme.Calm
 import fr.minot.ui.theme.Motion
 import kotlin.math.*
 
@@ -105,6 +106,7 @@ internal inline fun runs(cells: IntArray, width: Int, draw: (x: Int, y: Int, len
 @Composable
 fun Mascot(modifier: Modifier = Modifier, mood: Mood = Mood.IDLE, mouth: () -> Float = { 0f }, halo: Color = Color.Unspecified) {
     val motion = Motion.current
+    val calm by rememberUpdatedState(Calm.current)
     val wanted by rememberUpdatedState(mood)
     val level by rememberUpdatedState(mouth)
     val rig = remember { stillPose(mood).first }
@@ -127,7 +129,7 @@ fun Mascot(modifier: Modifier = Modifier, mood: Mood = Mood.IDLE, mouth: () -> F
                 if (!next.contentEquals(cells)) cells = next
             }
             // Trente images par seconde suffisent à un dessin en pixels et ménagent la batterie.
-            kotlinx.coroutines.delay(25)
+            kotlinx.coroutines.delay(if (calm) 58 else 25)
         }
     }
     Canvas(modifier) {

@@ -85,7 +85,7 @@ fun BenchPage(model: AiModel?, busy: Boolean, back: () -> Unit) {
             Heading("Moteur de calcul")
             val choices = listOf(null, Accelerator.GPU, Accelerator.CPU)
             Choices(listOf("Auto", "GPU", "CPU"), choices.indexOf(state.preferred).coerceAtLeast(0)) { if (!busy && state.running == null) vm.prefer(choices[it]) }
-            Text("Auto essaie le GPU puis revient au CPU en cas de problème. Le NPU sert uniquement aux modèles marqués NPU, proposés si ta puce est compatible.",
+            Text("Auto essaie le GPU puis revient au CPU en cas de problème. Un test de vitesse fait garder le plus rapide. Le NPU sert uniquement aux modèles marqués NPU, proposés si ta puce est compatible.",
                 style = fonts.bodySmall, color = colors.onSurfaceVariant)
             Panel { Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Fact("Puce", deviceSoc() ?: "Non communiquée")
@@ -118,7 +118,7 @@ internal fun report(app: MinotApplication, model: AiModel?, results: List<BenchR
     appendLine("Rapport Groak ${fr.minot.BuildConfig.VERSION_NAME}")
     appendLine("Téléphone : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, puce ${deviceSoc() ?: "inconnue"}, ${memory.totalMem / 1_000_000_000} Go de mémoire")
     appendLine("État : température ${vitals.warmth}, statut Android ${vitals.thermal}/6, batterie ${vitals.battery} %${if (vitals.charging) " en charge" else ""}")
-    appendLine("Modèle : ${model?.name ?: "aucun"}, moteur ${app.engine.status.value.let { s -> s.accelerator?.label?.plus(" ${s.window}") ?: "non chargé" }}")
+    appendLine("Modèle : ${model?.name ?: "aucun"}, moteur ${app.engine.status.value.let { s -> s.accelerator?.label?.plus(" ${s.window}" + if (s.opened in 1 until s.window) " (ouvert à ${s.opened})" else "") ?: "non chargé" }}")
     model?.let { m -> val s = app.engine.status.value; appendLine("Contexte : ${app.engine.contextTokens(m)} jetons sur ${app.engine.maxTokens(m)}, réglage ${app.settings.options.value.window}, limite ${app.accelerators.cap(m.id)}, dernière réponse ${s.used}, chiffres GPU ${app.engine.precision(m) ?: "non testés"}") }
     model?.let { m -> app.accelerators.blocked(m.id).takeIf { it.isNotEmpty() }?.let { appendLine("Moteurs écartés : " + it.joinToString { a -> a.label }) } }
     appendLine("Mémoire libre : ${memory.availMem / 1_000_000} Mo")

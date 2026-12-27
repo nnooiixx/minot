@@ -108,3 +108,11 @@ Le module `mmproj` est un modèle de rôle `EYES`, téléchargé et supprimé av
 ## Identifiants gardés
 
 L’application s’appelle Groak depuis la 0.15. L’identifiant Android `fr.minot`, le paquet Kotlin, la clé de signature et les noms de fichiers internes restent inchangés : sans eux, Android installerait une seconde application vide.
+
+## Modèles longs sur GPU et changement de modèle (0.16)
+
+- **Fenêtre qui grandit** : sur GPU, `LlamaEngine` ouvre 16 384 jetons, puis double la fenêtre quand la discussion le demande (`grow`, `grownWindow`). `nativeResize` copie l’état, ferme l’ancien contexte, ouvre le nouveau et rend l’état : rien n’est relu. Le petit modèle d’anticipation s’ouvre avant la restauration, car il partage cette mémoire et l’efface en s’ouvrant.
+- **Passage au processeur** : si le GPU n’a plus de place, les poids sont relus depuis le fichier et l’état est rendu à un contexte en 16 bits, le format du GPU. La discussion suivante repart sur GPU. Un échec écarte les routes GPU six heures et rouvre le modèle directement sur processeur.
+- **Priorité à l’écran** : `polite_gpu.c` ajoute l’indication `cl_qcom_priority_hint` basse à la création du contexte OpenCL, si le pilote la connaît. Les fils de calcul ont une priorité un peu plus faible que l’affichage. `Calm` ralentit les dessins animés pendant un chargement ou un calcul sur GPU.
+- **Programmes OpenCL** : gardés dans `codeCacheDir/gpu`, vidé par Android à chaque mise à jour.
+- **Changement de modèle** : `ChatViewModel.switched` prépare le nouveau modèle dès le choix. `hurry` arrête l’ouverture en cours d’un modèle long dont personne ne veut plus, sans la compter comme une panne.

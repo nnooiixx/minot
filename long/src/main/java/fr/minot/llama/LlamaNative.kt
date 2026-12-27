@@ -5,6 +5,7 @@ object LlamaNative {
     external fun nativeGuard(crash: String)
     external fun nativeInit(folder: String, gpu: Boolean): String
     external fun nativeOpen(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long
+    external fun nativeResize(handle: Long, file: String, scout: String, tokens: Int, gpu: Boolean, threads: Int): Boolean
     external fun nativeFork(handle: Long, tokens: Int, gpu: Boolean, threads: Int): Long
     external fun nativeClose(handle: Long)
     external fun nativeUsed(handle: Long): Int

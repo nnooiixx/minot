@@ -5,6 +5,7 @@ interface ILong {
     int pid();
     String start(String crash, boolean gpu);
     long open(String file, String scout, int tokens, boolean gpu, boolean repack, int threads);
+    void resize(long handle, String file, String scout, int tokens, boolean gpu, int threads);
     long fork(long handle, int tokens, boolean gpu, int threads);
     void close(long handle);
     int used(long handle);

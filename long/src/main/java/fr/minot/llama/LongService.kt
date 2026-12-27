@@ -10,7 +10,7 @@ import java.util.concurrent.Executors
 
 /** Héberge llama.cpp hors de Groak. Un seul fil exécute tout, avec une pile assez grande pour le moteur. */
 class LongService : Service() {
-    private val runner = Executors.newSingleThreadExecutor { Thread(null, it, "Groak-long", 8L shl 20) }
+    private val runner = Executors.newSingleThreadExecutor { Thread(null, { android.os.Process.setThreadPriority(YIELDING); it.run() }, "Groak-long", 8L shl 20) }
     private val text = ByteArrayOutputStream()
     private var tokens = IntArray(0)
 
@@ -22,11 +22,14 @@ class LongService : Service() {
     private val api = object : ILong.Stub() {
         override fun pid() = android.os.Process.myPid()
         override fun start(crash: String, gpu: Boolean) = run {
+            // Les programmes du GPU sont compilés une seule fois, puis relus. Android vide ce dossier à chaque mise à jour.
+            android.system.Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", java.io.File(codeCacheDir, "gpu").absolutePath, true)
             System.loadLibrary("minot_llama")
             LlamaNative.nativeGuard(crash)
             LlamaNative.nativeInit(applicationInfo.nativeLibraryDir, gpu)
         }
         override fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int) = run { LlamaNative.nativeOpen(file, scout, tokens, gpu, repack, threads) }
+        override fun resize(handle: Long, file: String, scout: String, tokens: Int, gpu: Boolean, threads: Int) { run { LlamaNative.nativeResize(handle, file, scout, tokens, gpu, threads) } }
         override fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int) = run { LlamaNative.nativeFork(handle, tokens, gpu, threads) }
         override fun close(handle: Long) = run { LlamaNative.nativeClose(handle) }
         override fun used(handle: Long) = run { LlamaNative.nativeUsed(handle) }
@@ -45,4 +48,7 @@ class LongService : Service() {
         override fun clear(handle: Long) = run { LlamaNative.nativeClear(handle) }
     }
     override fun onBind(intent: Intent?): IBinder = api
+
+    /** Un peu moins prioritaire que l’affichage, sans être relégué sur les petits cœurs. Les fils de calcul en héritent. */
+    private companion object { const val YIELDING = 4 }
 }

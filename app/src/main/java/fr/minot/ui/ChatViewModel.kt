@@ -63,6 +63,8 @@ data class ChatUiState(
     /** Le modèle chargé sait réfléchir avant de répondre. */
     val thinks: Boolean = false,
     val checking: Boolean = false,
+    /** Un modèle se charge avant le premier message. */
+    val preparing: Boolean = false,
     /** Part du contexte occupée après la dernière réponse, en pourcentage. */
     val filled: Int = 0,
     /** Étapes d’une recherche approfondie en cours. */
@@ -93,7 +95,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         scope.launch { history.library.collect { lib -> mutable.update { it.copy(recent=lib.threads,problem=lib.problem) } } }
         scope.launch { engine.status.collect { s ->
             val able=s.modelId?.let { id -> manager.models.firstOrNull { it.id==id } }?.let { m -> withContext(Dispatchers.IO) { engine.thinks(m) } }
-            mutable.update { it.copy(loaded=s.modelId,accelerator=s.accelerator,thinks=able ?: it.thinks,checking=s.checking,filled=if(s.window>0) s.used*100/s.window else 0) }
+            mutable.update { it.copy(loaded=s.modelId,accelerator=s.accelerator,thinks=able ?: it.thinks,checking=s.checking,preparing=s.loading,filled=if(s.window>0) s.used*100/s.window else 0) }
         } }
         scope.launch { app.care.vitals.collect { val pace=app.care.pace; mutable.update { it.copy(care=pace.notice,paused=!pace.allowed) } } }
         preload()
@@ -166,6 +168,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(current=ThreadData(history.nextId(),emptyList()),error=null,ask=null,action=null) }
     }
     fun unload() { if (!mutable.value.busy) { background?.cancel(); app.scope.launch { engine.release() } } }
+    /** À appeler une fois le nouveau modèle choisi. Il se prépare tout de suite et chasse l’ancien, au lieu d’attendre le premier message. */
+    fun switched() {
+        if (mutable.value.busy) return
+        val before=background
+        before?.cancel()
+        background=null
+        preload()
+        if(engine.status.value.modelId==choose("",emptyList(),mutable.value.current.messages.isEmpty()).id) return
+        // Rien à préparer (batterie faible, téléphone chaud ou fichier absent) : l’ancien modèle rend au moins sa mémoire.
+        if(background==null) app.scope.launch { engine.release() }
+    }
 
     fun rename(id: Long, name: String) = touchUp(id) { it.copy(name=name.trim().take(72)) }
     fun pin(id: Long, on: Boolean) = touchUp(id) { it.copy(pinned=on) }
@@ -527,8 +540,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if(prompt.files.isEmpty() && found.isEmpty() && library.isEmpty()) earlierDocument(before,input)?.let { (file,pages) ->
                     // Déjà lu en entier et encore en mémoire : le redonner ferait relire des dizaines de pages.
                     if(engine.remembers(before.last().id,system,thinking>0,file.key)) return@let
-                    val near=sense(file,pages,input,room/2)
-                    if(select(pages,input,room/2,near).matched) body.appendLine(documentPrompt(file.name,pages,input,room/2,near)).also { if(chunks(pages).sumOf { c -> c.text.length }<=room/2) whole+=file.key }
+                    val length=chunks(pages).sumOf { c -> c.text.length }
+                    val share=if(fast && length<=rooms.whole) rooms.whole else room/2
+                    val near=sense(file,pages,input,share)
+                    if(select(pages,input,share,near).matched) body.appendLine(documentPrompt(file.name,pages,input,share,near)).also { if(length<=share) whole+=file.key }
                 }
                 val said=if(found.isEmpty()) fit(input,((limit-out-thinking-roughTokens(system)-300)*3-body.length).coerceAtLeast(900)) else input
                 if(said.length<input.length) note("Message très long : Groak a lu le début et la fin. Joins-le en document pour qu’il soit lu en entier.")
@@ -569,7 +584,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         if(first || mutable.value.webStatus!=null) mutable.update { it.copy(loading=false,webStatus=null,steps=emptyList()) }
                         speak()
                         val now=SystemClock.elapsedRealtime()
-                        if(now-frame>=33) { publish(); frame=now }
+                        // Plus la réponse est longue, plus la redessiner coûte cher.
+                        if(now-frame>=50+minOf(answer.length/80,70)) { publish(); frame=now }
                     }
                     val tool=if(uses>0) toolWish(answer.toString(),kit,open) else null
                     if(tool!=null) {

@@ -55,6 +55,7 @@ internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, shown: Boolean, op
     LaunchedEffect(shown) { if (!shown) { searching = false; query = ""; naming = null } }
     var near by remember { mutableStateOf<List<Hit>>(emptyList()) }
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as fr.minot.MinotApplication
+    val groups = remember(state.recent, shown) { state.recent.sortedByDescending { it.pinned }.groupBy { if (it.pinned) "Épinglées" else age(it.updated) } }
     val hits by produceState<List<Hit>?>(null, query, state.recent) {
         near = emptyList()
         if (query.isBlank()) { value = null; return@produceState }
@@ -100,7 +101,7 @@ internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, shown: Boolean, op
                         Text("Tes discussions s’afficheront ici.", Modifier.padding(top = 4.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant)
                     }
                 }
-                state.recent.sortedByDescending { it.pinned }.groupBy { if (it.pinned) "Épinglées" else age(it.updated) }.forEach { (label, threads) ->
+                groups.forEach { (label, threads) ->
                     item(key = label) { Heading(label, Modifier.padding(top = 4.dp, bottom = 5.dp)) }
                     items(threads, key = { it.id }) { thread ->
                         if (naming == thread.id) {

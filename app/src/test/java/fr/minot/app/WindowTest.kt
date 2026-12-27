@@ -120,7 +120,7 @@ class WindowTest {
         assertEquals(131_072, longWindowFor(0, 11_500_000_000)); assertEquals(65_536, longWindowFor(0, 7_600_000_000))
         assertEquals(131_072, longWindowFor(131_072, 7_600_000_000))
         assertTrue(longMegabytes(131_072) in 1200..1400)
-        roomsFor(131_072, true).let { assertTrue(it.reading > 190_000); assertTrue(it.reading / 3 + it.echo / 3 + it.summary / 3 + it.facts / 3 < 131_072 * 3 / 4) }
+        roomsFor(131_072, true).let { assertEquals(60_000, it.reading); assertTrue(it.reading / 3 + it.echo / 3 + it.summary / 3 + it.facts / 3 < 131_072 * 3 / 4) }
         roomsFor(131_072, false).let { assertEquals(24_000, it.reading); assertEquals(150_000, it.whole) }; roomsFor(16_384, false).let { assertEquals(it.reading, it.whole) }
         val long = MinotModelCatalog.seed.filter { it.fileName.endsWith(".gguf") }
         assertEquals(6, long.size); assertEquals(2, long.count { it.role == ModelRole.BOOST }); assertTrue(long.filter { it.role == ModelRole.CONVERSATION }.let { all -> all.size == 2 && all.all { it.vision && MinotModelCatalog.eyesOf(it) in long } } && long.all { it.repoId !in MinotModelCatalog.conversationRepoIds })
@@ -128,12 +128,14 @@ class WindowTest {
 
     @Test fun theLongEnginePicksARouteThatFits() {
         val e4b = 2846L
-        // Galaxy S25 : le GPU verrouillerait trop de mémoire, le processeur tient 128k.
-        assertEquals(listOf("P131072", "P65536", "P32768", "P16384", "P8192"), longRoutes(131_072, 4200, e4b, true, null).map { it.key })
-        assertEquals("R131072", longRoutes(131_072, 5000, e4b, true, null).first().key)
-        assertEquals("G131072", longRoutes(131_072, 7500, e4b, true, null).first().key)
-        // GPU choisi exprès : il prend la plus grande taille qui tient.
-        assertEquals("G16384", longRoutes(131_072, 5000, e4b, true, Accelerator.GPU).first().key)
+        // Galaxy S25 : le GPU démarre avec une petite fenêtre qui grandira, le processeur reste en secours.
+        assertEquals(listOf("G16384", "P131072", "P65536", "P32768", "P16384", "P8192"), longRoutes(131_072, 4200, e4b, true, null).map { it.key })
+        assertEquals("G16384", longRoutes(131_072, 9000, e4b, true, null).first().key)
+        assertEquals("G8192", longRoutes(131_072, 3900, e4b, true, null).first().key); assertEquals("G8192", longRoutes(8192, 9000, e4b, true, null).first().key)
+        assertEquals("P131072", longRoutes(131_072, 3700, e4b, true, null).first().key)
+        // Agrandir : la plus petite taille suffisante, si la mémoire suit.
+        assertEquals(32_768, grownWindow(16_384, 15_000, 18_000, 131_072, 1500)); assertEquals(131_072, grownWindow(16_384, 0, 70_000, 131_072, 3000))
+        assertNull(grownWindow(16_384, 15_000, 18_000, 131_072, 700)); assertNull(grownWindow(65_536, 60_000, 70_000, 65_536, 9000))
         assertTrue(longRoutes(131_072, 9000, e4b, true, Accelerator.CPU).none { it.gpu }); assertTrue(longRoutes(131_072, 9000, e4b, false, null).none { it.gpu })
         assertEquals(listOf("P8192"), longRoutes(131_072, 100, e4b, true, null).map { it.key })
     }
@@ -141,16 +143,22 @@ class WindowTest {
     /** Moteur factice qui meurt à la demande, comme le ferait le vrai processus. */
     private class Mortal : fr.minot.llama.LlamaPort {
         val opened = mutableListOf<String>(); var dieAt = mutableListOf<Int>(); var words = "un deux trois quatre cinq".split(' '); var place = 0; var used = 0; var fed = mutableListOf<Int>()
-        override var alive = false
+        @Volatile override var alive = false
+        /** Ouverture retenue, jusqu’à ce que le moteur soit arrêté. */
+        @Volatile var hold: java.util.concurrent.CountDownLatch? = null
         override fun start(gpu: Boolean): String { alive = true; used = 0; fed.clear(); return if (gpu) "Adreno" else "" }
-        override fun stop() { alive = false }
+        override fun stop() { alive = false; hold?.let { hold = null; it.countDown() } }
         private fun die(): Nothing { alive = false; throw fr.minot.llama.LongLost("signal 6 libggml-opencl.so") }
         var scouts = mutableListOf<Boolean>()
-        override fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long { opened += "$tokens"; scouts += scout.isNotEmpty(); if (dieAt.firstOrNull() == -1) { dieAt.removeAt(0); die() }; return tokens.toLong() }
+        override fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long { opened += "$tokens"; scouts += scout.isNotEmpty(); size = 0; hold?.await(); if (dieAt.firstOrNull() == -1) { dieAt.removeAt(0); die() }; if (!alive) throw fr.minot.llama.LongLost(null); return tokens.toLong() }
+        var size = 0; val grown = mutableListOf<String>(); var dieGrowing = 0
+        override fun resize(handle: Long, file: String, scout: String, tokens: Int, gpu: Boolean, threads: Int) {
+            grown += (if (gpu) "G" else if (file.isNotEmpty()) "GP" else "P") + tokens; if (dieGrowing > 0) { dieGrowing--; die() }; size = tokens
+        }
         override fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int) = handle
         override fun close(handle: Long) {}
         override fun used(handle: Long) = used
-        override fun size(handle: Long) = handle.toInt()
+        override fun size(handle: Long) = if (size > 0) size else handle.toInt()
         override fun tokens(handle: Long, text: ByteArray, special: Boolean) = IntArray(String(text).split(' ').size) { String(text).hashCode() }
         override fun read(handle: Long, tokens: IntArray, from: Int): Int { used += tokens.size - from; return tokens.size - from }
         override fun image(handle: Long, eyes: String, image: ByteArray, threads: Int) = 258
@@ -194,6 +202,65 @@ class WindowTest {
         engine.reply(model, request).collect {}; assertTrue(engine.status.value.reused)
         // D’autres consignes : tout est relu, rien ne se mélange.
         port.place = 0; engine.warm(model, "autre", false, 9); port.place = 0; engine.reply(model, request.copy(tail = 9, reply = 10)).collect {}; assertFalse(engine.status.value.reused)
+        engine.release()
+    }
+
+    private fun longModel(id: String) = MinotModelCatalog.seed.first { it.id == id }.copy(sizeBytes = 4, sha256 = "9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a")
+        .also { app.modelManager.file(it).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3, 4)) } }
+    private fun free(megabytes: Long) = shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 11_500_000_000; availMem = megabytes shl 20 })
+
+    @Test fun theGpuWindowGrowsWithTheConversation() = kotlinx.coroutines.runBlocking {
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "SM8750")
+        val model = longModel("gemma4-e4b-128k"); free(6000)
+        val port = Mortal(); val store = AcceleratorStore(app); val engine = LlamaEngine(app, app.modelManager, store, app.care, { 0 }, port)
+        fun words(n: Int) = List(n) { "mot" }.joinToString(" ")
+        suspend fun ask(tail: Long, n: Int) { port.place = 0; engine.reply(model, ChatRequest(tail, tail + 1, "sys", emptyList(), words(n))).collect {} }
+        ask(1, 100)
+        assertEquals(listOf("16384"), port.opened); assertEquals(Accelerator.GPU, engine.status.value.accelerator); assertEquals(131_072, engine.contextTokens(model)); assertTrue(port.grown.isEmpty())
+        // La discussion déborde : la fenêtre grandit sur place, rien n’est relu.
+        ask(2, 20_000); assertEquals(listOf("G32768"), port.grown); assertTrue(engine.status.value.reused); assertEquals(1, port.opened.size)
+        free(1500); ask(3, 20_000); assertEquals(listOf("G32768", "G65536"), port.grown); assertEquals(1, port.opened.size)
+        engine.release()
+    }
+
+    @Test fun aConversationLeavesTheGpuWithoutBeingRead() = kotlinx.coroutines.runBlocking {
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "SM8750")
+        val model = longModel("gemma4-e4b-128k"); free(3000)
+        val port = Mortal(); val store = AcceleratorStore(app); val engine = LlamaEngine(app, app.modelManager, store, app.care, { 0 }, port)
+        fun words(n: Int) = List(n) { "mot" }.joinToString(" ")
+        suspend fun ask(tail: Long, n: Int) { port.place = 0; engine.reply(model, ChatRequest(tail, tail + 1, "sys", emptyList(), words(n))).collect {} }
+        ask(1, 100); store.avoid(model.id, "G32768", "", "", true)
+        ask(2, 20_000); assertEquals(listOf("GP32768"), port.grown); assertEquals(Accelerator.CPU, engine.status.value.accelerator); assertTrue(engine.status.value.reused)
+        ask(3, 100); assertEquals(1, port.opened.size)
+        // Nouvelle discussion : retour sur GPU.
+        ask(50, 100); assertEquals(listOf("16384", "16384"), port.opened); assertEquals(Accelerator.GPU, engine.status.value.accelerator)
+        // Le passage échoue : la réponse arrive quand même, directement sur processeur.
+        port.dieGrowing = 1; ask(51, 20_000); assertEquals("131072", port.opened.last()); assertEquals(Accelerator.CPU, engine.status.value.accelerator)
+        engine.release()
+    }
+
+    @Test fun aLongTextStillFitsWhenTheGpuCannotGrow() = kotlinx.coroutines.runBlocking {
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "SM8750")
+        val model = longModel("gemma4-e4b-128k"); free(3000)
+        val port = Mortal(); val store = AcceleratorStore(app); val engine = LlamaEngine(app, app.modelManager, store, app.care, { 0 }, port)
+        engine.load(model); assertEquals(Accelerator.GPU, engine.status.value.accelerator)
+        // La mémoire a fondu depuis l’ouverture : ni le GPU ni le passage en route ne tiennent, le 128k économe si.
+        free(2000); port.place = 0; val text = StringBuilder()
+        engine.reply(model, ChatRequest(1, 2, "sys", emptyList(), List(70_000) { "mot" }.joinToString(" "))).collect { text.append(it) }
+        assertEquals("un deux trois quatre cinq ", text.toString()); assertEquals("131072", port.opened.last()); assertEquals(Accelerator.CPU, engine.status.value.accelerator)
+        engine.release()
+    }
+
+    @Test fun anotherModelDoesNotWaitForTheFirst() = kotlinx.coroutines.runBlocking {
+        val first = longModel("gemma4-e4b-128k"); val second = longModel("gemma4-e2b-128k"); free(4500)
+        val port = Mortal(); val store = AcceleratorStore(app); val engine = LlamaEngine(app, app.modelManager, store, app.care, { 0 }, port)
+        port.hold = java.util.concurrent.CountDownLatch(1)
+        val slow = launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { engine.load(first) } }
+        while (port.opened.isEmpty()) kotlinx.coroutines.delay(5)
+        kotlinx.coroutines.withTimeout(5000) { engine.load(second) }; slow.join()
+        assertEquals(second.id, engine.status.value.modelId)
+        // Ce n’est pas une panne : rien n’est noté ni écarté.
+        assertTrue(store.incidents().isEmpty()); assertEquals(2, port.opened.size)
         engine.release()
     }
 

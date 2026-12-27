@@ -20,6 +20,8 @@ interface LlamaPort {
     fun stop()
     /** [scout] : petit modèle qui devine la suite, ou vide. */
     fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long
+    /** Agrandit le contexte en gardant la discussion. [file] non vide : les poids passent du GPU au processeur. */
+    fun resize(handle: Long, file: String, scout: String, tokens: Int, gpu: Boolean, threads: Int)
     fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int): Long
     fun close(handle: Long)
     fun used(handle: Long): Int
@@ -116,6 +118,7 @@ class RemoteLlama(private val context: Context) : LlamaPort {
     }
 
     override fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int) = call(240) { it.open(file, scout, tokens, gpu, repack, threads) }
+    override fun resize(handle: Long, file: String, scout: String, tokens: Int, gpu: Boolean, threads: Int) = call(180) { it.resize(handle, file, scout, tokens, gpu, threads) }
     override fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int) = call(60) { it.fork(handle, tokens, gpu, threads) }
     override fun close(handle: Long) = call(60) { it.close(handle) }
     override fun used(handle: Long) = call(30) { it.used(handle) }

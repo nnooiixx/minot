@@ -80,6 +80,8 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
     val focus=androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(drawer) { snapshotFlow { drawer.targetValue }.collect { if(it==DrawerValue.Open || drawer.isOpen) { focus.clearFocus(true);keyboard?.hide() } } }
+    // Le menu ne dépend pas du texte en cours d’écriture : il n’est pas recalculé à chaque mot.
+    val shelf=remember(chatState.recent,id,chatState.problem) { chatState }
     fun closeDrawer() { scope.launch { drawer.close() } }
     fun home() {
         prefs.edit { putBoolean("introduced",true) }
@@ -149,7 +151,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
         }
     }
     MinotTheme(dark,options.motion,options.theme==3) {
-        CompositionLocalProvider(Haptics provides options.haptics) {
+        CompositionLocalProvider(Haptics provides options.haptics, Calm provides (chatState.preparing || chatState.loading || chatState.replying && chatState.accelerator==fr.minot.ai.Accelerator.GPU)) {
         val duration=if(options.motion) 220 else 0
         Surface(Modifier.fillMaxSize(),color=colors.background) {
             if(calling.on) {
@@ -164,7 +166,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                 gesturesEnabled=(page==Page.Chat && mic.mode==Mic.Idle),
                 drawerContent={
                     ModalDrawerSheet(drawerContainerColor=colors.background,drawerShape=androidx.compose.ui.graphics.RectangleShape,modifier=Modifier.widthIn(max=340.dp).fillMaxWidth(.88f)) {
-                        LibraryDrawer(chatState,busy,drawer.targetValue==DrawerValue.Open,{ changeThread(it) },{ changeThread(null,true) },{ key ->
+                        LibraryDrawer(shelf,busy,drawer.targetValue==DrawerValue.Open,{ changeThread(it) },{ changeThread(null,true) },{ key ->
                             drafts.remove(key);chat.delete(key)
                         },chat::rename,chat::pin,{closeDrawer();page=Page.Shelf},{browse(0)},{closeDrawer();page=Page.Memory},{closeDrawer();page=Page.Settings},::closeDrawer)
                     }
@@ -185,7 +187,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                             Page.Welcome -> Welcome(catalog,ram,remember { app.facts.firstName.orEmpty() },{ name,model ->
                                 if(name.isNotBlank()) app.facts.add("Prénom : "+name.trim())
                                 if(model!=null) {
-                                    if(!model.selected && !busy) { chat.unload();models.select(model.model) }
+                                    if(!model.selected && !busy) { models.select(model.model);chat.switched() }
                                     if(!model.downloaded && !model.downloading) fetch(model.model)
                                 }
                                 curtain=::home
@@ -197,13 +199,13 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                     {browse(0)},{browse(3)}, {browse(1,dictation?.model?.id)},
                                     {active?.let { if(it.downloading) models.cancel(it.model) else fetch(it.model) } },
                                     {page=Page.Camera},::talk,{page=Page.Shelf},{ changeThread(it) },{ item ->
-                                        if(!busy) { if(!item.selected) { chat.unload();models.select(item.model) }; app.settings.update { it.copy(auto=false) } }
+                                        if(!busy) { app.settings.update { it.copy(auto=false) }; if(!item.selected) { models.select(item.model);chat.switched() } }
                                     },{page=Page.Connectors}),catalog
                             )
                             Page.Models -> ModelsPage(models,catalog,tab,{tab=it},detail,{detail=it},busy,
                                 onUse={ item ->
-                                    if (item.model.role==ModelRole.CONVERSATION && !item.selected) chat.unload()
                                     models.select(item.model)
+                                    if (item.model.role==ModelRole.CONVERSATION && !item.selected) chat.switched()
                                     home()
                                 },onRemove={ item ->
                                     if(item.model.id==chatState.loaded) chat.unload()
@@ -220,8 +222,8 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                             Page.Shelf -> catalog.firstOrNull { it.model.role==ModelRole.MEANING }.let { m -> ShelfPage(app,m,{ m?.let { fetch(it.model) } },{ m?.let { models.cancel(it.model) } },::home) }
                             Page.Bench -> BenchPage(active?.takeIf { it.downloaded }?.model,busy) { page=Page.Settings }
                             Page.Detector -> DetectorPage(catalog,busy,::fetch,{ models.cancel(it) },{ item ->
-                                if(item.model.role==ModelRole.CONVERSATION && !item.selected) chat.unload()
                                 models.select(item.model)
+                                if(item.model.role==ModelRole.CONVERSATION && !item.selected) chat.switched()
                             }) { page=Page.Models }
                             Page.Camera -> CameraScreen({ chat.attachPhoto(it);home() },::home)
                         }
