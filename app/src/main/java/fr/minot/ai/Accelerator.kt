@@ -55,9 +55,10 @@ class AcceleratorStore(context: Context) {
     /** Façons d’ouvrir un modèle long qui ont échoué. [lasting] : jusqu’à la prochaine version, sinon six heures. */
     fun avoid(modelId: String, route: String, label: String, why: String, lasting: Boolean) = preferences.edit(commit = true) {
         putLong(avoidKey(modelId, route), if (lasting) Long.MAX_VALUE else System.currentTimeMillis() + 6 * 3_600_000L)
-        val line = label + " : " + why.trim().take(700).ifEmpty { "sans explication" }
-        putString(INCIDENTS, (incidents() + line).takeLast(5).joinToString("\u0001"))
+        putString(INCIDENTS, journal(label, why))
     }
+    fun note(label: String, why: String) = preferences.edit(commit = true) { putString(INCIDENTS, journal(label, why)) }
+    private fun journal(label: String, why: String) = (incidents() + (label + " : " + why.trim().take(700).ifEmpty { "sans explication" })).takeLast(5).joinToString("\u0001")
     fun avoided(modelId: String, route: String) = preferences.getLong(avoidKey(modelId, route), 0) > System.currentTimeMillis()
     fun incidents(): List<String> = preferences.getString(INCIDENTS, null)?.split('\u0001').orEmpty()
 
@@ -91,6 +92,17 @@ class AcceleratorStore(context: Context) {
 
     fun rememberFastest(modelId: String, accelerator: Accelerator) =
         preferences.edit { putString("fastest:$modelId", accelerator.name) }
+
+    /** Nombre de cœurs le plus rapide, mesuré sur ce téléphone, ou 0. [engine] : « lite » ou « long ». */
+    fun threads(engine: String): Int = preferences.getInt("threads:$engine", 0)
+    fun threads(engine: String, count: Int) = preferences.edit { putInt("threads:$engine", count) }
+
+    /** Écriture anticipée utile à ce modèle sur ce moteur, d’après une mesure, ou null si rien n’a été mesuré. */
+    fun drafts(modelId: String, accelerator: Accelerator): Boolean? = "drafts:$modelId:$accelerator".let { if (preferences.contains(it)) preferences.getBoolean(it, true) else null }
+    fun drafts(modelId: String, accelerator: Accelerator, on: Boolean) = preferences.edit { putBoolean("drafts:$modelId:$accelerator", on) }
+    /** Petit modèle d’anticipation mis de côté après un plantage, jusqu’à la prochaine version. */
+    fun scoutless(modelId: String) = preferences.getInt("scoutless:$modelId", 0) == fr.minot.BuildConfig.VERSION_CODE
+    fun dropScout(modelId: String) = preferences.edit { putInt("scoutless:$modelId", fr.minot.BuildConfig.VERSION_CODE) }
 
     fun blocked(modelId: String): Set<Accelerator> =
         Accelerator.entries.filterTo(mutableSetOf()) { "$modelId:${it.name}" in blockedKeys() }

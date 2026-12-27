@@ -11,10 +11,10 @@ internal fun demanding(text: String): Boolean {
  * à un plus grand modèle si la demande l’exige, mais ne redescend qu’au début d’une nouvelle discussion ou pour ménager le téléphone.
  */
 internal fun pick(installed: List<AiModel>, selected: AiModel, loaded: String?, text: String, images: Boolean, documents: Boolean,
-                  opening: Boolean, relaxed: Boolean, memory: Long): AiModel {
+                  opening: Boolean, relaxed: Boolean, memory: Long, tried: Set<String> = emptySet()): AiModel {
     val chats = installed.filter { it.role == ModelRole.CONVERSATION }
-    // Un modèle communautaire, 128k ou trop lourd n’est jamais choisi à ta place, sauf s’il est ton modèle préféré.
-    val able = chats.filter { it.id == selected.id || (!it.id.startsWith("hf-") && !it.long && it.recommendedRamBytes <= memory * 7 / 10) }.sortedBy { it.sizeBytes }
+    // Un modèle communautaire jamais essayé, 128k ou trop lourd n’est jamais choisi à ta place, sauf s’il est ton modèle préféré.
+    val able = chats.filter { it.id == selected.id || ((!it.id.startsWith("hf-") || it.id in tried) && !it.long && it.recommendedRamBytes <= memory * 7 / 10) }.sortedBy { it.sizeBytes }
     if (able.isEmpty()) return selected
     val live = able.firstOrNull { it.id == loaded }
     if (images) able.filter { it.vision }.let { seeing ->

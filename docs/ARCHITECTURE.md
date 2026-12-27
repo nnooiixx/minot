@@ -92,3 +92,11 @@ Un modèle de plus de 1,9 Go reçoit la consigne de répondre `RECHERCHE: mots` 
 ## Vision du modèle long
 
 Le module `mmproj` est un modèle de rôle `EYES`, téléchargé et supprimé avec son modèle. `nativeImage` l’ouvre le temps de lire une photo, ajoute environ 270 jetons au contexte, puis libère sa mémoire.
+
+## Vitesse
+
+- **Lecture à l’avance** : `ChatViewModel.brief` calcule les consignes, `ChatEngine.warm` les fait lire dès qu’une discussion vide s’ouvre. Le même calcul sert à la vraie question ; une différence fait simplement tout relire. Une discussion déjà lue de plus de 4000 jetons n’est jamais sacrifiée.
+- **Écriture anticipée** (`minot_llama.cpp`, `advance`) : un petit modèle MTP qui partage la mémoire du grand propose jusqu’à trois jetons, ou une recherche de n-grammes recopie un passage déjà vu. Le grand modèle vérifie le tout en un seul calcul. À température nulle, le texte est identique avec et sans. Chaque méthode est chronométrée face à l’écriture simple et mise en veille si elle est plus lente. Un plantage retire d’abord le petit modèle, avant de réduire la fenêtre.
+- **LiteRT** : l’anticipation est active sur GPU, et sur processeur pour les gros modèles, jusqu’à ce que le test de vitesse tranche.
+- **Cœurs** : le test compare plusieurs nombres de cœurs et garde le meilleur. La chaleur peut toujours le réduire.
+- **KleidiAI** : compilé dans le moteur long, choisi à l’exécution selon le processeur.

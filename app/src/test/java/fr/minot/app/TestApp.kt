@@ -32,6 +32,8 @@ class FakeEngine : ChatEngine {
     override fun seesImages(model: AiModel) = vision
     override fun candidates(model: AiModel) = listOf(Accelerator.GPU, Accelerator.CPU)
     override suspend fun load(model: AiModel, vision: Boolean) { status.value = EngineStatus(model.id, Accelerator.GPU) }
+    val warmed = mutableListOf<Pair<Long, String>>()
+    override suspend fun warm(model: AiModel, system: String, thinking: Boolean, tail: Long) { load(model); warmed += tail to system }
     override fun reply(model: AiModel, request: ChatRequest) = flow {
         load(model)
         requests += request

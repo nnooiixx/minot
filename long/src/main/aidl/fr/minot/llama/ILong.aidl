@@ -4,7 +4,7 @@ package fr.minot.llama;
 interface ILong {
     int pid();
     String start(String crash, boolean gpu);
-    long open(String file, int tokens, boolean gpu, boolean repack, int threads);
+    long open(String file, String scout, int tokens, boolean gpu, boolean repack, int threads);
     long fork(long handle, int tokens, boolean gpu, int threads);
     void close(long handle);
     int used(long handle);
@@ -15,6 +15,8 @@ interface ILong {
     int read(long handle, in int[] tokens);
     int image(long handle, String eyes, int threads);
     byte[] next(long handle, boolean greedy);
+    void tune(long handle, int threads, boolean guessing);
+    long[] luck(long handle);
     int mark(long handle);
     void forget(long handle, int mark);
     boolean back(long handle, int mark, int position);

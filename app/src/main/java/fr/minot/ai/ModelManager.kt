@@ -9,7 +9,7 @@ class ModelManager(context: Context) {
     private val directory = File(context.filesDir, "models").apply { mkdirs() }
     private val preferences = context.getSharedPreferences("minot_model_selection", Context.MODE_PRIVATE)
     private val verified = context.getSharedPreferences("minot_model_checks", Context.MODE_PRIVATE)
-    private val catalog = ModelCatalogRepository(context)
+    private val catalog = ModelCatalogRepository(context, android.app.ActivityManager.MemoryInfo().also { context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }.totalMem)
 
     val modelsState: StateFlow<List<AiModel>> = catalog.models
     val models: List<AiModel>
@@ -66,8 +66,10 @@ class ModelManager(context: Context) {
         preferences.edit { putString(selectionKey(model.role), model.id) }
     }
 
+    val refreshedAt: Long get() = catalog.updatedAt
+
     suspend fun refreshCatalog(force: Boolean = false): CatalogRefreshResult =
-        catalog.refresh(force)
+        catalog.refresh(force) { isDownloaded(it) || partialSize(it) > 0 || preferences.getString(selectionKey(it.role), null) == it.id }
 
     private fun selectedModel(role: ModelRole, defaultId: String): AiModel {
         val selectedId = preferences.getString(selectionKey(role), null)
@@ -81,5 +83,5 @@ class ModelManager(context: Context) {
 
     private fun defaultId(role: ModelRole): String =
         when (role) { ModelRole.TRANSCRIPTION -> "whisper-tiny"; ModelRole.CONVERSATION -> "qwen-06b"; ModelRole.MEANING -> MinotModelCatalog.meaning.id
-            ModelRole.EYES -> "gemma4-e4b-128k-vue" }
+            ModelRole.EYES -> "gemma4-e4b-128k-vue"; ModelRole.BOOST -> "gemma4-e4b-128k-elan" }
 }

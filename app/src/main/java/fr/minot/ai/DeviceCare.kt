@@ -59,6 +59,10 @@ class DeviceCare(private val context: Context) {
     private val cores = Runtime.getRuntime().availableProcessors()
     private val mutable = MutableStateFlow(Vitals())
     val vitals: StateFlow<Vitals> = mutable.asStateFlow()
+    /** Cœurs à utiliser : la valeur mesurée [tuned] quand le téléphone est frais, sinon l’allure prudente. */
+    fun threads(tuned: Int): Int = pace.threads.let { if (tuned > 0 && it >= paceFor(Vitals(), cores).threads) tuned.coerceAtMost(cores) else if (tuned > 0) minOf(it, tuned) else it }
+    /** Nombres de cœurs à comparer. */
+    val threadChoices: List<Int> get() = paceFor(Vitals(), cores).threads.let { listOf(it, it - 2, cores) }.filter { it in 2..8 && it <= cores }.distinct()
     val pace: Pace get() = paceFor(mutable.value, cores)
 
     init {

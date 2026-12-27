@@ -4,7 +4,13 @@
 
 Minot sépare la découverte des modèles de leur exécution. Le catalogue local de secours est défini dans `app/src/main/java/fr/minot/ai/MinotModelCatalog.kt`. `ModelCatalogRepository` actualise ensuite les métadonnées depuis l’API publique Hugging Face et conserve le dernier résultat dans les préférences privées de l’application.
 
-La synchronisation est déclenchée au démarrage, avec un intervalle minimal de six heures. Le bouton d’actualisation force une nouvelle synchronisation. Une panne réseau ne supprime pas le catalogue local.
+La synchronisation est déclenchée au démarrage, avec un intervalle minimal de six heures. Le bouton d’actualisation force une nouvelle synchronisation. Une panne réseau ne supprime pas le catalogue local, et un modèle installé reste dans la liste même si son dépôt disparaît.
+
+## Détecteur
+
+`HubSheet` choisit, parmi les dépôts récents et populaires de LiteRT Community, les modèles de discussion généralistes et un fichier par usage. La fiche du modèle d’origine donne les paramètres, la date, les langues et la popularité. `Detector` les note pour le téléphone (mémoire, place, fréquence du processeur) ; aucun nom de modèle n’est privilégié. `Examiner` fait passer un essai vérifiable sans autre modèle : vitesse, huit questions en français, image dessinée par Minot, phrase dite par la voix du téléphone. Un essai remplace les estimations. `CatalogWatch` relit la liste chaque jour en Wi-Fi et prévient une seule fois par modèle. Seule la liste publique est demandée : ni les caractéristiques du téléphone ni les résultats ne partent.
+
+Limites : LiteRT-LM lit les nouvelles architectures seulement si le fichier est compatible avec la version embarquée ; le moteur GGUF n’accepte que la famille Gemma 4 ; les voix viennent d’Android.
 
 ## Formats acceptés
 

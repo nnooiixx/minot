@@ -10,6 +10,9 @@
 #include <unistd.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cmath>
+#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -65,6 +68,17 @@ void on_signal(int code, siginfo_t *, void *context) {
 }
 void on_abort(const char *message) { keep_errors(GGML_LOG_LEVEL_ERROR, message, nullptr); }
 
+using Clock = std::chrono::steady_clock;
+
+/** Vitesse d’une façon d’écrire, en millisecondes par jeton. Les anciens lots s’effacent peu à peu. */
+struct Pace {
+    double time = 0, tokens = 0;
+    int seen = 0;
+    int rest = 0;
+    void add(double ms, int count) { time = time * 0.96 + ms; tokens = tokens * 0.96 + count; seen++; }
+    double each() const { return tokens > 0 ? time / tokens : 0; }
+};
+
 struct Session {
     llama_model *model = nullptr;
     llama_context *context = nullptr;
@@ -76,7 +90,28 @@ struct Session {
     std::map<int, std::vector<uint8_t>> marks;
     int next_mark = 1;
 
+    // Écriture anticipée. Les jetons de [ahead] sont vérifiés et déjà dans le contexte, après [position].
+    std::deque<llama_token> ahead;
+    /** Jeton suivant, déjà tiré pendant la vérification. Le retirer fausserait le hasard. */
+    llama_token pending = -1;
+    /** Ligne du dernier lot qui annonce le jeton suivant. */
+    int row = -1;
+    /** Jetons du contexte, -1 pour une image : sert à retrouver un passage déjà écrit. */
+    std::vector<llama_token> history;
+    llama_model *scout = nullptr;
+    llama_context *scouting = nullptr;
+    llama_batch_ext *scout_batch = nullptr;
+    std::vector<float> hidden;
+    Pace plain, guessed, copied;
+    int copy = 4;
+    int turns = 0;
+    bool guessing = true;
+    int64_t offered = 0, taken = 0;
+
     ~Session() {
+        if (scout_batch) llama_batch_ext_free(scout_batch);
+        if (scouting) llama_free(scouting);
+        if (scout) llama_model_free(scout);
         if (batch) llama_batch_ext_free(batch);
         if (sampler) llama_sampler_free(sampler);
         if (greedy) llama_sampler_free(greedy);
@@ -126,7 +161,92 @@ bool start(Session &s, int tokens, bool gpu, int threads) {
     return true;
 }
 
+/** Efface les jetons écrits d’avance mais pas encore remis à Minot. À appeler avant toute autre opération. */
+bool settle(Session &s) {
+    s.pending = -1;
+    if (s.ahead.empty()) return true;
+    s.ahead.clear();
+    s.row = -1;
+    return llama_memory_seq_rm(llama_get_memory(s.context), 0, s.position, -1);
+}
+
+/** Ouvre le petit modèle qui devine la suite. Il partage la mémoire du grand. Un échec le laisse simplement de côté. */
+void open_scout(Session &s, const char *path, int threads, bool gpu) {
+    auto params = llama_model_default_params();
+    ggml_backend_dev_t none[] = {nullptr};
+    params.n_gpu_layers = gpu ? 999 : 0;
+    if (!gpu) params.devices = none;
+    s.scout = llama_model_load_from_file(path, params);
+    if (!s.scout) return;
+    auto context = llama_context_default_params();
+    context.ctx_type = LLAMA_CONTEXT_TYPE_MTP;
+    context.ctx_other = s.context;
+    context.n_ctx = llama_n_ctx(s.context);
+    context.n_batch = 32; context.n_ubatch = 32; context.n_seq_max = 1;
+    context.n_threads = threads; context.n_threads_batch = threads;
+    context.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    context.offload_kqv = gpu; context.op_offload = gpu; context.no_perf = true;
+    if (!gpu) { context.type_k = GGML_TYPE_Q8_0; context.type_v = GGML_TYPE_Q8_0; }
+    s.scouting = llama_init_from_model(s.scout, context);
+    // Seul un modèle qui lit la mémoire du grand est accepté : les autres demanderaient de tout relire.
+    if (s.scouting && (llama_get_ctx_other(s.scouting) != s.context || llama_model_n_embd_out(s.scout) != llama_model_n_embd_out(s.model))) { llama_free(s.scouting); s.scouting = nullptr; }
+    if (!s.scouting) { llama_model_free(s.scout); s.scout = nullptr; return; }
+    s.scout_batch = llama_batch_ext_init(s.scouting);
+    llama_set_embeddings_nextn(s.context, true, true);
+    llama_set_embeddings_nextn(s.scouting, true, true);
+}
+
+constexpr int GUESS = 3;
+constexpr float SURE = 0.6f;
+
+/** Devine au plus [most] jetons après [token] avec le petit modèle. S’arrête dès qu’il hésite. */
+void guess(Session &s, llama_token token, int most, std::vector<llama_token> &out) {
+    const int width = llama_model_n_embd_out(s.scout);
+    if ((int) s.hidden.size() != width) return;
+    std::vector<float> state = s.hidden;
+    const int words = llama_vocab_n_tokens(llama_model_get_vocab(s.scout));
+    // Mémoire partagée avec le grand modèle : toutes les suppositions occupent la même position.
+    const llama_pos place = s.position;
+    while ((int) out.size() < most) {
+        llama_batch_ext_clear(s.scout_batch);
+        const int at = llama_batch_ext_add_token(s.scout_batch, 0, token);
+        if (at < 0) return;
+        llama_batch_ext_set_pos(s.scout_batch, at, &place);
+        llama_batch_ext_set_output_logits(s.scout_batch, at, true);
+        if (!llama_batch_ext_set_embd_state(s.scout_batch, at, {state.data(), 1, (size_t) width})) return;
+        if (llama_process(s.scouting, LLAMA_PROCESS_TYPE_DECODE, s.scout_batch) != 0) return;
+        const float *logits = llama_get_logits_ith(s.scouting, at);
+        const float *next = llama_get_embeddings_nextn_ith(s.scouting, at);
+        if (!logits || !next) return;
+        const int best = (int) (std::max_element(logits, logits + words) - logits);
+        // Probabilité du premier choix face aux candidats proches : les autres ne pèsent rien.
+        double sum = 0;
+        for (int i = 0; i < words; i++) if (logits[i] > logits[best] - 12) sum += std::exp((double) logits[i] - logits[best]);
+        if (1 / sum < SURE) return;
+        out.push_back(best);
+        token = best;
+        state.assign(next, next + width);
+    }
+}
+
+/** Cherche les derniers jetons plus haut dans la discussion et propose ce qui les suivait : résumés, corrections, code. */
+void recall(const Session &s, llama_token token, int most, std::vector<llama_token> &out) {
+    constexpr int KEY = 3;
+    const auto &h = s.history;
+    const int size = (int) h.size();
+    if (size < KEY + 8 || token < 0) return;
+    for (int i = size - 1; i >= KEY && i > size - 40000; i--) {
+        if (h[i] != token) continue;
+        bool same = true;
+        for (int k = 1; k <= KEY && same; k++) same = h[i - k] == h[size - k] && h[i - k] >= 0;
+        if (!same) continue;
+        for (int k = i + 1; k < size && (int) out.size() < most && h[k] >= 0; k++) out.push_back(h[k]);
+        return;
+    }
+}
+
 int feed(Session &s, const llama_token *tokens, int count) {
+    if (!settle(s)) return -200;
     llama_batch_ext_clear(s.batch);
     for (int i = 0; i < count; i++) {
         const int row = llama_batch_ext_add_token(s.batch, 0, tokens[i]);
@@ -136,7 +256,7 @@ int feed(Session &s, const llama_token *tokens, int count) {
         if (i == count - 1) llama_batch_ext_set_output_logits(s.batch, row, true);
     }
     const int result = llama_process(s.context, LLAMA_PROCESS_TYPE_DECODE, s.batch);
-    if (result == 0) s.position += count;
+    if (result == 0) { s.position += count; s.row = count - 1; s.history.insert(s.history.end(), tokens, tokens + count); }
     return result;
 }
 
@@ -201,7 +321,7 @@ NATIVE(jstring, nativeInit)(JNIEnv *env, jobject, jstring folder, jboolean gpu) 
     OTHERWISE(nullptr, "Moteur long")
 }
 
-NATIVE(jlong, nativeOpen)(JNIEnv *env, jobject, jstring file, jint tokens, jboolean gpu, jboolean repack, jint threads) {
+NATIVE(jlong, nativeOpen)(JNIEnv *env, jobject, jstring file, jstring scout, jint tokens, jboolean gpu, jboolean repack, jint threads) {
     GUARDED
     { std::lock_guard<std::mutex> guard(log_lock); last_error.clear(); }
     auto params = llama_model_default_params();
@@ -220,6 +340,9 @@ NATIVE(jlong, nativeOpen)(JNIEnv *env, jobject, jstring file, jint tokens, jbool
         fail(env, "Moteur long");
         return 0;
     }
+    const char *helper = env->GetStringUTFChars(scout, nullptr);
+    if (*helper) open_scout(*session, helper, threads, gpu);
+    env->ReleaseStringUTFChars(scout, helper);
     return reinterpret_cast<jlong>(session.release());
     OTHERWISE(0, "Moteur long")
 }
@@ -294,24 +417,95 @@ NATIVE(jint, nativeImage)(JNIEnv *env, jobject, jlong handle, jstring eyes, jbyt
     std::unique_ptr<mtmd_input_chunks, decltype(&mtmd_input_chunks_free)> chunks(mtmd_input_chunks_init(), mtmd_input_chunks_free);
     const mtmd_bitmap *all[] = {picture.get()};
     if (mtmd_tokenize(sight.get(), chunks.get(), &text, all, 1) != 0) { fail(env, "Image illisible"); return -1; }
+    if (!settle(s)) { fail(env, "Contexte"); return -1; }
     const llama_pos before = s.position;
     if (before + mtmd_helper_get_n_pos(chunks.get()) >= (int) llama_n_ctx(s.context)) { fail(env, "Contexte plein"); return -1; }
     llama_pos after = before;
     if (mtmd_helper_eval_chunks(sight.get(), s.context, chunks.get(), before, 0, BATCH, false, &after) != 0) { fail(env, "Image illisible"); return -1; }
     s.position = after;
+    s.row = -1;
+    s.history.resize(after, -1);
     return after - before;
     OTHERWISE(-1, "Image illisible")
 }
 
-/** Écrit le jeton suivant. Null à la fin de la réponse ou quand le contexte est plein. */
+/** Choisit le jeton suivant, l’écrit et vérifie en même temps quelques suppositions. Renvoie -1 à la fin, -2 en cas d’échec. */
+llama_token advance(Session &s, bool greedy) {
+    const auto *vocab = llama_model_get_vocab(s.model);
+    if (!s.ahead.empty()) {
+        const llama_token token = s.ahead.front();
+        if (llama_vocab_is_eog(vocab, token)) return -1;
+        s.ahead.pop_front();
+        s.position++;
+        s.history.push_back(token);
+        return token;
+    }
+    auto *sampler = greedy ? s.greedy : s.sampler;
+    if (s.pending < 0) {
+        if (s.row < 0) return -2;
+        s.pending = llama_sampler_sample(sampler, s.context, s.row);
+    }
+    const llama_token token = s.pending;
+    if (llama_vocab_is_eog(vocab, token)) return -1;
+    const auto start = Clock::now();
+    const int room = std::min<int>((int) llama_n_ctx(s.context) - s.position - 1, (int) BATCH - 1);
+    std::vector<llama_token> draft;
+    Pace *used = &s.plain;
+    // Quelques jetons simples d’abord, puis un de temps en temps : ils disent si deviner fait vraiment gagner du temps ici.
+    if (s.guessing && s.plain.seen >= 6 && ++s.turns % 16 != 0) {
+        if (s.copied.rest > 0) s.copied.rest--;
+        else { recall(s, token, std::min(s.copy, room), draft); if (!draft.empty()) used = &s.copied; }
+        if (draft.empty() && s.scouting) {
+            if (s.guessed.rest > 0) s.guessed.rest--;
+            else {
+                if (const float *h = llama_get_embeddings_nextn_ith(s.context, s.row)) s.hidden.assign(h, h + llama_model_n_embd_out(s.model));
+                guess(s, token, std::min(GUESS, room), draft);
+                used = &s.guessed;
+            }
+        }
+    }
+    const int count = 1 + (int) draft.size();
+    llama_batch_ext_clear(s.batch);
+    for (int i = 0; i < count; i++) {
+        const int at = llama_batch_ext_add_token(s.batch, 0, i == 0 ? token : draft[i - 1]);
+        if (at < 0) return -2;
+        const llama_pos place = s.position + i;
+        llama_batch_ext_set_pos(s.batch, at, &place);
+        llama_batch_ext_set_output_logits(s.batch, at, true);
+    }
+    if (llama_process(s.context, LLAMA_PROCESS_TYPE_DECODE, s.batch) != 0) return -2;
+    int good = 0;
+    s.pending = -1;
+    while (true) {
+        const llama_token next = llama_sampler_sample(sampler, s.context, good);
+        if (good < (int) draft.size() && next == draft[good]) { s.ahead.push_back(next); good++; if (!llama_vocab_is_eog(vocab, next)) continue; s.pending = -1; }
+        else s.pending = next;
+        break;
+    }
+    s.row = good;
+    if (good < (int) draft.size() && !llama_memory_seq_rm(llama_get_memory(s.context), 0, s.position + 1 + good, -1)) return -2;
+    s.position++;
+    s.history.push_back(token);
+    s.offered += (int64_t) draft.size(); s.taken += good;
+    used->add(std::chrono::duration<double, std::milli>(Clock::now() - start).count(), 1 + good);
+    if (used == &s.copied) {
+        s.copy = good == (int) draft.size() ? std::min(s.copy * 2, 16) : std::max(good + 1, 2);
+        if (good == 0) s.copied.rest = 4;
+    }
+    // Une aide qui ralentit est mise de côté, puis réessayée plus tard : le sujet ou la chaleur ont pu changer.
+    if (used != &s.plain && used->seen >= 24 && used->each() > s.plain.each() * 1.03) { *used = Pace(); used->rest = 200; }
+    return token;
+}
+
+/** Donne le jeton suivant. Null à la fin de la réponse ou quand le contexte est plein. */
 NATIVE(jbyteArray, nativeNext)(JNIEnv *env, jobject, jlong handle, jboolean greedy) {
     GUARDED
     auto &s = *at(handle);
     if (s.position >= (int) llama_n_ctx(s.context)) return nullptr;
     const auto *vocab = llama_model_get_vocab(s.model);
-    llama_token token = llama_sampler_sample(greedy ? s.greedy : s.sampler, s.context, -1);
-    if (llama_vocab_is_eog(vocab, token)) return nullptr;
-    if (feed(s, &token, 1) != 0) { fail(env, "Écriture impossible"); return nullptr; }
+    const llama_token token = advance(s, greedy);
+    if (token == -1) return nullptr;
+    if (token < 0) { fail(env, "Écriture impossible"); return nullptr; }
     std::vector<char> piece(64);
     int size = llama_token_to_piece(vocab, token, piece.data(), (int) piece.size(), 0, true);
     if (size < 0) { piece.resize(-size); size = llama_token_to_piece(vocab, token, piece.data(), (int) piece.size(), 0, true); }
@@ -320,11 +514,31 @@ NATIVE(jbyteArray, nativeNext)(JNIEnv *env, jobject, jlong handle, jboolean gree
     return result;
     OTHERWISE(nullptr, "Écriture impossible")
 }
+/** Règle l’écriture : nombre de cœurs, et suppositions ou non. Sert aux mesures sur le téléphone. */
+NATIVE(void, nativeTune)(JNIEnv *env, jobject, jlong handle, jint threads, jboolean guessing) {
+    GUARDED
+    auto &s = *at(handle);
+    llama_set_n_threads(s.context, threads, threads);
+    if (s.scouting) llama_set_n_threads(s.scouting, threads, threads);
+    s.guessing = guessing;
+    s.plain = s.guessed = s.copied = Pace();
+    OTHERWISE(, "Réglage")
+}
+/** Jetons devinés justes et jetons proposés depuis l’ouverture. */
+NATIVE(jlongArray, nativeLuck)(JNIEnv *env, jobject, jlong handle) {
+    auto &s = *at(handle);
+    const jlong all[] = {(jlong) s.taken, (jlong) s.offered, s.scouting ? 1 : 0};
+    auto result = env->NewLongArray(3); if (result) env->SetLongArrayRegion(result, 0, 3, all);
+    return result;
+}
 
 /** Repère pour revenir en arrière. Seule la fenêtre glissante est copiée, le reste est encore en place. */
 NATIVE(jint, nativeMark)(JNIEnv *env, jobject, jlong handle) {
     GUARDED
     auto &s = *at(handle);
+    const int row = s.row; const bool clean = s.ahead.empty();
+    if (!settle(s)) return 0;
+    if (clean) s.row = row;
     std::vector<uint8_t> state(llama_state_seq_get_size_ext(s.context, 0, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY));
     if (state.empty() || llama_state_seq_get_data_ext(s.context, state.data(), state.size(), 0, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY) == 0) return 0;
     s.marks[s.next_mark] = std::move(state);
@@ -336,10 +550,12 @@ NATIVE(jboolean, nativeReturn)(JNIEnv *env, jobject, jlong handle, jint mark, ji
     GUARDED
     auto &s = *at(handle);
     const auto found = s.marks.find(mark);
-    if (found == s.marks.end()) return false;
+    if (found == s.marks.end() || !settle(s)) return false;
     if (llama_state_seq_set_data_ext(s.context, found->second.data(), found->second.size(), 0, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY) == 0) return false;
     if (!llama_memory_seq_rm(llama_get_memory(s.context), 0, position, -1)) return false;
     s.position = position;
+    s.row = -1;
+    s.history.resize(position, -1);
     return true;
     OTHERWISE(false, "Repère")
 }
@@ -351,6 +567,7 @@ NATIVE(void, nativeClear)(JNIEnv *env, jobject, jlong handle) {
     auto &s = *at(handle);
     llama_memory_clear(llama_get_memory(s.context), false);
     s.position = 0;
+    s.ahead.clear(); s.pending = -1; s.row = -1; s.history.clear();
     s.marks.clear();
     OTHERWISE(, "Contexte")
 }

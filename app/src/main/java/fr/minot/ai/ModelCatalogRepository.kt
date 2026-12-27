@@ -5,7 +5,6 @@ import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,53 +25,53 @@ data class CatalogRefreshResult(
     val error: String? = null,
 )
 
-class ModelCatalogRepository(context: Context, private val soc: String? = deviceSoc(),
+class ModelCatalogRepository(context: Context, private val ram: Long = Long.MAX_VALUE, private val soc: String? = deviceSoc(),
     private val arm64: Boolean = "arm64-v8a" in android.os.Build.SUPPORTED_64_BIT_ABIS) {
     private val preferences = context.getSharedPreferences("minot_model_catalog", Context.MODE_PRIVATE)
     private val mutableModels = MutableStateFlow(loadCachedModels().let { cached -> cached + MinotModelCatalog.seed.filter { s -> cached.none { it.id == s.id } } }.usable())
     private var lastRefresh = preferences.getLong(KEY_UPDATED_AT, 0L).takeIf { preferences.contains(KEY_CACHE) } ?: 0L
 
+    val updatedAt: Long get() = lastRefresh
     val models: StateFlow<List<AiModel>> = mutableModels.asStateFlow()
 
-    suspend fun refresh(force: Boolean = false): CatalogRefreshResult = withContext(Dispatchers.IO) {
+    /** Relit les fiches publiques. [keep] : modèles présents sur le téléphone, jamais retirés de la liste. */
+    suspend fun refresh(force: Boolean = false, keep: (AiModel) -> Boolean = { false }): CatalogRefreshResult = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        if (!force && lastRefresh > 0L && now - lastRefresh < REFRESH_INTERVAL_MS) {
+        if (!force && lastRefresh > 0L && now - lastRefresh in 0 until REFRESH_INTERVAL_MS) {
             return@withContext CatalogRefreshResult(mutableModels.value.size, lastRefresh)
         }
-        val remoteModels = mutableListOf<AiModel>()
-        val failures = mutableListOf<String>()
-        val whisper = fetchRepository(MinotModelCatalog.WHISPER_REPO)
-        if (whisper == null) {
-            failures += MinotModelCatalog.WHISPER_REPO
-        } else {
-            remoteModels += parseRepository(whisper, MinotModelCatalog.WHISPER_REPO, ModelRole.TRANSCRIPTION)
-        }
-        val discovered = fetchDiscoveredRepositories()
-        val repositoryIds = (MinotModelCatalog.conversationRepoIds + discovered)
-            .distinct()
-            .take(MAX_REPOSITORIES)
-        val semaphore = Semaphore(4)
-        val repositories = coroutineScope {
-            repositoryIds.map { repoId ->
-                async {
-                    semaphore.withPermit { repoId to fetchRepository(repoId) }
-                }
-            }.awaitAll()
-        }
-        repositories.forEach { (repoId, repository) ->
-            if (repository == null) {
-                failures += repoId
-            } else {
-                remoteModels += parseRepository(repository, repoId, ModelRole.CONVERSATION)
-            }
-        }
-        if (remoteModels.isNotEmpty()) {
-            val seedIds = MinotModelCatalog.seed.mapTo(mutableSetOf()) { it.id }
-            val merged = (MinotModelCatalog.seed + remoteModels)
+        val listed = listOf(async { fetchList("$AUTHOR_MODELS_URL&sort=createdAt&direction=-1") }, async { fetchList("$AUTHOR_MODELS_URL&sort=downloads&direction=-1") })
+        val french = async { fetchList(FRENCH_WHISPER_URL) }
+        val chats = listed.awaitAll().filterNotNull()
+        val origins = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val found = HubSheet.chats(JSONArray().apply { chats.forEach { list -> for (i in 0 until list.length()) put(list.opt(i)) } }).take(DISCOVERED_REPOSITORY_LIMIT)
+        found.forEach { repo -> HubSheet.base(repo)?.let { origins[repo.optString("id")] = it } }
+        val ears = french.await()?.let { list -> (0 until list.length()).mapNotNull { list.optJSONObject(it) } }.orEmpty()
+            .filter { repo -> Regex("(?i)[-_](fr|french)(?=[-_.]|$)").containsMatchIn(repo.optString("id")) && HubSheet.files(repo).any { it == FRENCH_FILE } }.sortedByDescending { it.optString("createdAt") }.take(2).map { it.optString("id") }
+        val wanted = listOf(MinotModelCatalog.WHISPER_REPO to ModelRole.TRANSCRIPTION) + (listOf(MinotModelCatalog.FRENCH_WHISPER) + ears).distinct().map { it to ModelRole.TRANSCRIPTION } +
+            (MinotModelCatalog.conversationRepoIds + found.map { it.optString("id") }).distinct().map { it to ModelRole.CONVERSATION }
+        val gate = Semaphore(6)
+        val sheets = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+        val parsed = wanted.map { (repoId, role) -> async {
+            val repository = gate.withPermit { fetchRepository(repoId) } ?: return@async repoId to null
+            val models = parseRepository(repository, repoId, role)
+            val origin = origins[repoId] ?: repository.optJSONObject("cardData")?.opt("base_model")?.let { if (it is JSONArray) it.optString(0) else it.toString() }?.takeIf { '/' in it }
+            // La fiche du modèle d’origine donne l’âge, la taille réelle et les langues.
+            val sheet = if (role == ModelRole.CONVERSATION && models.isNotEmpty() && origin != null) sheets[origin] ?: gate.withPermit { fetchText("https://huggingface.co/api/models/${origin.encodePath()}?${HubSheet.baseFields}") }
+                ?.let { runCatching { JSONObject(it) }.getOrNull() }?.also { sheets[origin] = it } else null
+            repoId to models.map { model -> if (sheet != null) HubSheet.enrich(model, sheet) else model }
+        } }.awaitAll()
+        val failures = parsed.filter { it.second == null }.map { it.first }.toSet()
+        val fresh = parsed.flatMap { it.second.orEmpty() }.filter { it.id in seedIds || it.recommendedRamBytes <= ram }
+        if (fresh.isNotEmpty()) {
+            // Un modèle installé reste dans la liste même si son dépôt disparaît ou ne répond pas.
+            val old = mutableModels.value.filter { m -> m.id !in seedIds && (keep(m) || m.repoId in failures || chats.isEmpty() && m.role == ModelRole.CONVERSATION) }
+            val merged = (old + MinotModelCatalog.seed + fresh)
                 .groupBy { it.id }
                 .map { (_, models) -> models.last() }
                 .groupBy { "${it.role.name}:${it.sha256}" }
-                .map { (_, models) -> models.firstOrNull { it.id in seedIds } ?: models.first() }
+                .flatMap { (_, models) -> (listOf(models.firstOrNull { it.id in seedIds } ?: models.first()) + models.filter(keep)).distinctBy { it.id } }
+                .let(::share)
                 .sortedWith(compareBy({ it.role.name }, { it.name.lowercase(Locale.FRANCE) }))
             mutableModels.value = merged.usable()
             cacheModels(merged)
@@ -82,32 +81,20 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
         CatalogRefreshResult(
             modelCount = mutableModels.value.size,
             updatedAt = lastRefresh,
-            error = if (failures.isEmpty()) null else "Certaines sources Hugging Face n’ont pas répondu",
+            error = if (failures.isEmpty() && chats.size == 2) null else "Certaines sources Hugging Face n’ont pas répondu",
         )
+    }
+
+    /** Les versions 128k viennent d’un autre dépôt mais du même modèle : elles en reprennent la fiche. */
+    private fun share(all: List<AiModel>) = all.map { m ->
+        val twin = if (m.long && m.role == ModelRole.CONVERSATION) all.firstOrNull { it.id == m.id.removeSuffix("-128k") } else null
+        if (twin == null) m else m.copy(billions = twin.billions, born = twin.born, fans = twin.fans, french = twin.french)
     }
 
     /** Les paquets NPU ne sont proposés que sur la puce pour laquelle ils ont été compilés, et le moteur long que sur ARM 64 bits. */
     private fun List<AiModel>.usable() = filter { (it.soc == null || it.soc == soc) && (arm64 || !it.long) }
 
-    private fun fetchDiscoveredRepositories(): List<String> {
-        val response = fetchText(AUTHOR_MODELS_URL) ?: return emptyList()
-        val array = runCatching { JSONArray(response) }.getOrNull() ?: return emptyList()
-        return (0 until array.length())
-            .mapNotNull { index -> array.optJSONObject(index) }
-            .filter { repository ->
-                val id = repository.optString("id")
-                val tags = repository.stringList("tags")
-                val files = repository.objectList("siblings").map { it.optString("rfilename") }
-                id.startsWith("litert-community/") &&
-                    !repository.optBoolean("gated", false) &&
-                    tags.contains("text-generation") &&
-                    files.any { it.endsWith(".litertlm") } &&
-                    excludedTags.none { tags.contains(it) }
-            }
-            .sortedByDescending { it.optString("lastModified") }
-            .take(DISCOVERED_REPOSITORY_LIMIT)
-            .map { it.optString("id") }
-    }
+    private fun fetchList(url: String): JSONArray? = fetchText(url)?.let { runCatching { JSONArray(it) }.getOrNull() }
 
     private fun fetchRepository(repoId: String): JSONObject? {
         val url = "https://huggingface.co/api/models/${repoId.encodePath()}?blobs=true"
@@ -121,12 +108,14 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
         role: ModelRole,
     ): List<AiModel> {
         val files = repository.objectList("siblings")
+        val chosen = if (role == ModelRole.CONVERSATION) bestFiles(files, repository) else null
+        val official = repoId == MinotModelCatalog.WHISPER_REPO
         return files.mapNotNull { file ->
             val fileName = file.optString("rfilename")
             val seed = MinotModelCatalog.seed.firstOrNull {
-                it.repoId == repoId && it.fileName == fileName
+                it.repoId == repoId && it.url.substringAfter("/resolve/main/") == fileName
             }
-            if (seed == null && !isCompatibleFile(fileName, role)) {
+            if (seed == null && !(chosen?.contains(fileName) ?: if (official) fileName.startsWith("ggml-") && fileName.endsWith(".bin") && ".en" !in fileName else fileName == FRENCH_FILE)) {
                 return@mapNotNull null
             }
             val lfs = file.optJSONObject("lfs")
@@ -138,35 +127,37 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
             val url = "https://huggingface.co/${repoId.encodePath()}/resolve/main/${fileName.encodePath()}"
             seed?.copy(sizeBytes = size, sha256 = sha256, url = url) ?: AiModel(
                 id = dynamicId(repoId, fileName),
-                name = humanize(fileName),
+                name = if (official) humanize(fileName.removePrefix("ggml-")).let { "Whisper $it" } else HubSheet.title(repoId, fileName),
                 fileName = fileName,
                 url = url,
                 sizeBytes = size,
                 sha256 = sha256,
                 description = if (role == ModelRole.TRANSCRIPTION) {
-                    "Variante Whisper.cpp détectée sur Hugging Face, à utiliser localement."
+                    "Version de Whisper trouvée automatiquement sur Hugging Face."
                 } else {
-                    "Variante LiteRT-LM communautaire détectée automatiquement. Compatibilité à valider sur votre appareil."
+                    "Modèle trouvé automatiquement sur Hugging Face. Lance un essai dans le détecteur pour vérifier qu’il marche chez toi."
                 },
                 role = role,
                 format = if (role == ModelRole.TRANSCRIPTION) "GGML · Whisper.cpp" else "LiteRT-LM · GPU / CPU",
                 source = repoId,
-                badge = "COMMUNAUTÉ",
+                badge = if (official) null else "COMMUNAUTÉ",
                 repoId = repoId,
                 recommendedRamBytes = estimatedRam(role, size),
                 experimental = role == ModelRole.CONVERSATION,
+                vision = role == ModelRole.CONVERSATION && HubSheet.sees(repository, fileName),
+                french = if (role == ModelRole.TRANSCRIPTION && !official) true else null,
                 gated = repository.has("gated") && repository.opt("gated") != false,
             )
         }.distinctBy { it.sha256 }
     }
 
-    private fun isCompatibleFile(fileName: String, role: ModelRole): Boolean {
-        if (role == ModelRole.TRANSCRIPTION) {
-            return fileName.startsWith("ggml-") && fileName.endsWith(".bin")
-        }
-        val normalized = fileName.lowercase(Locale.US)
-        return normalized.endsWith(".litertlm") && excludedFileMarkers.none { normalized.contains(it) }
-    }
+    /** Un fichier par usage (texte, images) : compressé sur 4 bits si le modèle est gros, sur 8 bits sinon. */
+    private fun bestFiles(files: List<JSONObject>, repository: JSONObject): Set<String> = files.map { it.optString("rfilename") to (it.optJSONObject("lfs")?.optLong("size") ?: it.optLong("size")) }
+        .filter { (name, size) -> HubSheet.usable(name) && size > 0 }.groupBy { (name, _) -> HubSheet.sees(repository, name) }.filterKeys { sees -> MinotModelCatalog.seed.none { it.repoId == repository.optString("id") && it.soc == null && it.vision == sees } }.values.mapNotNull { group ->
+            val four = group.filter { Regex("(?i)int4|q4|wi4").containsMatchIn(it.first) }.minByOrNull { it.second }
+            val eight = group.filter { Regex("(?i)int8|q8|wi8|_i8").containsMatchIn(it.first) }.minByOrNull { it.second }
+            (if (four != null && (four.second > 900_000_000L || eight == null)) four else eight ?: group.minByOrNull { it.second })?.first
+        }.toSet()
 
     private fun fetchText(url: String): String? = runCatching {
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -207,7 +198,11 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
                     .put("experimental", model.experimental)
                     .put("soc", model.soc)
                     .put("vision", model.vision)
-                    .put("gated", model.gated),
+                    .put("gated", model.gated)
+                    .put("billions", model.billions)
+                    .put("born", model.born)
+                    .put("fans", model.fans)
+                    .put("french", model.french),
             )
         }
         preferences.edit { putString(KEY_CACHE, array.toString()) }
@@ -237,6 +232,10 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
                     soc = item.nullableString("soc"),
                     vision = item.optBoolean("vision"),
                     gated = item.optBoolean("gated"),
+                    billions = item.optDouble("billions", 0.0),
+                    born = item.optLong("born"),
+                    fans = item.optLong("fans"),
+                    french = if (item.isNull("french")) null else item.optBoolean("french"),
                 )
                 model.takeIf {
                     it.id.isNotBlank() && it.fileName.isNotBlank() &&
@@ -251,11 +250,6 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
         return (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
     }
 
-    private fun JSONObject.stringList(key: String): List<String> {
-        val array = optJSONArray(key) ?: return emptyList()
-        return (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf { it.isNotBlank() } }
-    }
-
     private fun JSONObject.nullableString(key: String): String? =
         if (has(key) && !isNull(key)) getString(key) else null
 
@@ -267,6 +261,7 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
         .replace('_', ' ')
         .replace('-', ' ')
         .replace(Regex("\\s+"), " ")
+        .replace(Regex(" q(\\d) \\d$"), " Q$1")
         .trim()
         .replaceFirstChar { it.uppercase(Locale.FRANCE) }
 
@@ -283,42 +278,10 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
         private const val KEY_CACHE = "models_json_2"
         private const val KEY_UPDATED_AT = "updated_at"
         private const val REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1_000L
-        private const val MAX_REPOSITORIES = 24
-        private const val DISCOVERED_REPOSITORY_LIMIT = 12
-        private const val AUTHOR_MODELS_URL =
-            "https://huggingface.co/api/models?author=litert-community&limit=100&full=true"
-        private val excludedTags = setOf(
-            "image-text-to-text",
-            "vlm",
-            "multimodal",
-            "audio",
-            "automatic-speech-recognition",
-            "embedding",
-            "medical",
-            "healthcare",
-        )
-        private val excludedFileMarkers = setOf(
-            "gpu",
-            "npu",
-            "google_tensor",
-            "qualcomm",
-            "mediatek",
-            "sm855",
-            "sm865",
-            "sm875",
-            "sm885",
-            "mt698",
-            "mt699",
-            "intel",
-            "coreai",
-            "web",
-            "-vl",
-            "_vl",
-            "vision",
-            "audio",
-            "embedding",
-            "mask",
-            "tracker",
-        )
+        private const val DISCOVERED_REPOSITORY_LIMIT = 40
+        private const val FRENCH_FILE = "ggml-model-q5_0.bin"
+        private val seedIds = MinotModelCatalog.seed.mapTo(mutableSetOf()) { it.id }
+        private val AUTHOR_MODELS_URL = "https://huggingface.co/api/models?author=litert-community&limit=100" + HubSheet.fields
+        private val FRENCH_WHISPER_URL = "https://huggingface.co/api/models?author=bofenghuang&search=whisper&limit=30" + HubSheet.fields
     }
 }

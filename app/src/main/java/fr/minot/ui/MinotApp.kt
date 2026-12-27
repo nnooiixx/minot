@@ -28,7 +28,7 @@ import fr.minot.ai.ModelRole
 import fr.minot.ui.theme.*
 import kotlinx.coroutines.launch
 
-private enum class Page { Welcome, Chat, Models, Settings, Memory, Bench, Camera, Shelf, Connectors }
+private enum class Page { Welcome, Chat, Models, Settings, Memory, Bench, Camera, Shelf, Connectors, Detector }
 
 @Composable
 fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Unit={}) {
@@ -129,6 +129,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                 drafts[chat.state.value.current.id]=quoted(incoming.text)
             }
             is Incoming.Files -> incoming.uris.forEach(chat::attach)
+            is Incoming.Detector -> page=Page.Detector
             is Incoming.Shortcut -> when(incoming.kind) {
                 Quick.CHAT -> if(chatState.current.messages.isNotEmpty() || hidden) chat.open(null)
                 Quick.PRIVATE -> chat.open(null,private=true)
@@ -171,7 +172,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                         targetState=page,
                         modifier=Modifier.widthIn(max=680.dp).fillMaxSize(),
                         transitionSpec={
-                            val dir=if(targetState==Page.Chat || initialState==Page.Bench) -1 else 1
+                            val dir=if(targetState==Page.Chat || initialState==Page.Bench || initialState==Page.Detector) -1 else 1
                             if(!options.motion || initialState==Page.Welcome) EnterTransition.None togetherWith ExitTransition.None
                             else (slideInHorizontally(spring(.9f,380f)) { it*dir/3 }+fadeIn(tween(duration))) togetherWith (slideOutHorizontally(spring(.95f,380f)) { -it*dir/6 }+fadeOut(tween(duration/2)))
                         }, label="écran"
@@ -203,7 +204,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                 },onRemove={ item ->
                                     if(item.model.id==chatState.loaded) chat.unload()
                                     models.delete(item.model)
-                                },fetch=::fetch,back=::home)
+                                },fetch=::fetch,back=::home,detect={ detail=null;page=Page.Detector })
                             Page.Settings -> SettingsPage(app,call,catalog,section,{section=it},SettingsRoutes({page=Page.Memory},{page=Page.Bench},{browse(2)},updates::checkNow,
                                 if(chatState.loaded!=null && !busy) chat::unload else null,::home,{page=Page.Welcome},{page=Page.Connectors}))
                             Page.Connectors -> ConnectorsPage(app,(active?.model?.sizeBytes ?: 0)>ChatViewModel.AGENT,{ example ->
@@ -214,6 +215,10 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                             Page.Memory -> MemoryPage(app,chatState.recent.size,busy,chat::deleteAll,::home)
                             Page.Shelf -> catalog.firstOrNull { it.model.role==ModelRole.MEANING }.let { m -> ShelfPage(app,m,{ m?.let { fetch(it.model) } },{ m?.let { models.cancel(it.model) } },::home) }
                             Page.Bench -> BenchPage(active?.takeIf { it.downloaded }?.model,busy) { page=Page.Settings }
+                            Page.Detector -> DetectorPage(catalog,busy,::fetch,{ models.cancel(it) },{ item ->
+                                if(item.model.role==ModelRole.CONVERSATION && !item.selected) chat.unload()
+                                models.select(item.model)
+                            }) { page=Page.Models }
                             Page.Camera -> CameraScreen({ chat.attachPhoto(it);home() },::home)
                         }
                     }
@@ -225,6 +230,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                     mic.mode!=Mic.Idle -> voice.cancel()
                     detail!=null -> detail=null
                     page==Page.Bench -> page=Page.Settings
+                    page==Page.Detector -> page=Page.Models
                     page==Page.Settings && section!=null -> section=null
                     else -> home()
                 }

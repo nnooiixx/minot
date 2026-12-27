@@ -43,7 +43,7 @@ internal fun AiModel.headline() = when {
 @Composable
 fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)->Unit,
                detail:String?,show:(String?)->Unit,busy:Boolean,onUse:(ModelUiState)->Unit,
-               onRemove:(ModelUiState)->Unit,fetch:(AiModel)->Unit=vm::download,back:()->Unit) {
+               onRemove:(ModelUiState)->Unit,fetch:(AiModel)->Unit=vm::download,detect:()->Unit={},back:()->Unit) {
     val sync by vm.catalogState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val list=rememberLazyListState()
@@ -54,14 +54,16 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
                 0 -> model.role==ModelRole.CONVERSATION
                 1 -> model.role==ModelRole.TRANSCRIPTION
                 3 -> model.vision
-                else -> model.role!=ModelRole.EYES && (it.downloaded || it.downloading || it.downloadedBytes>0)
+                else -> model.role!=ModelRole.EYES && model.role!=ModelRole.BOOST && (it.downloaded || it.downloading || it.downloadedBytes>0)
             }
             matches && (model.name+" "+model.repoId).contains(query.trim(),ignoreCase=true)
         }.sortedWith(compareByDescending<ModelUiState>{it.selected}.thenByDescending{it.downloaded}
             .thenBy { it.model.experimental }.thenBy { it.model.sizeBytes })
     }
-    val device=LocalContext.current
-    val wise=remember { advised(android.app.ActivityManager.MemoryInfo().also { device.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }.totalMem) }
+    val host=LocalContext.current.applicationContext as fr.minot.MinotApplication
+    // Un modèle publié après la dernière analyse peut dépasser ceux du téléphone : le détecteur le signale ici.
+    var hidden by remember { mutableStateOf<String?>(null) }
+    val better by produceState<Advice?>(null,hidden,items.map { it.model.id to it.downloaded }) { value=withContext(Dispatchers.Default) { runCatching { CatalogWatch.find(host) }.getOrNull() } }
     LaunchedEffect(query,tab) {list.scrollToItem(0)}
     Column {
         Bar("Modèles",back) {
@@ -85,16 +87,20 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
                     else "Hugging Face  /  "+shown.size)
                 Spacer(Modifier.height(6.dp))
             }
-            if(tab==0 && query.isBlank()) shown.firstOrNull { it.model.id==wise }?.takeIf { !it.downloaded }?.let { best -> item(key="conseil") {
-                Column(Modifier.padding(bottom=12.dp).fillMaxWidth().tile(colors.surfaceContainer,Leaf) { show(best.model.id) }.padding(15.dp)) {
-                    Caption("Conseillé pour ton téléphone",colors.primary)
+            if(tab!=2 && query.isBlank()) item(key="detecteur") {
+                Column(Modifier.padding(bottom=12.dp).fillMaxWidth().tile(colors.surfaceContainer,Leaf,role=androidx.compose.ui.semantics.Role.Button,click=detect).padding(15.dp)) {
+                    Caption(if(better!=null) "Mieux que tes modèles actuels" else "Détecteur",colors.primary)
                     Row(Modifier.padding(top=9.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Pixel(best.model.picture(),Modifier.size(44.dp))
-                        Column(Modifier.weight(1f).padding(horizontal=13.dp)) { Text(best.model.name,style=fonts.titleLarge);Text("Le meilleur équilibre selon ta mémoire · "+formatBytes(best.model.sizeBytes),style=fonts.bodySmall,color=colors.onSurfaceVariant) }
+                        Mascot(Modifier.size(54.dp),if(better!=null) Mood.HAPPY else Mood.SEARCHING)
+                        Column(Modifier.weight(1f).padding(horizontal=13.dp)) {
+                            Text(better?.model?.name ?: "Trouver le meilleur modèle",style=fonts.titleLarge)
+                            Text(better?.let { it.need.title+" · "+it.speed() } ?: "Texte, photos et voix, selon la puce et la mémoire de ton téléphone",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                        }
                         Mark(Glyph.NEXT,colors.outline,15.dp)
                     }
+                    if(better!=null) TextButton(onClick={ better?.let { CatalogWatch.dismiss(host,it.model.id) }; hidden=better?.model?.id },shape=MaterialTheme.shapes.small,contentPadding=PaddingValues(0.dp)) { Text("Ne plus proposer",color=colors.onSurfaceVariant) }
                 }
-            } }
+            }
             if(shown.isEmpty())item {
                 Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Mascot(Modifier.size(120.dp),Mood.SEARCHING)

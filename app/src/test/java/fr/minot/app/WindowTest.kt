@@ -123,7 +123,7 @@ class WindowTest {
         roomsFor(131_072, true).let { assertTrue(it.reading > 190_000); assertTrue(it.reading / 3 + it.echo / 3 + it.summary / 3 + it.facts / 3 < 131_072 * 3 / 4) }
         roomsFor(131_072, false).let { assertEquals(24_000, it.reading); assertEquals(150_000, it.whole) }; roomsFor(16_384, false).let { assertEquals(it.reading, it.whole) }
         val long = MinotModelCatalog.seed.filter { it.fileName.endsWith(".gguf") }
-        assertEquals(4, long.size); assertTrue(long.filter { it.role == ModelRole.CONVERSATION }.let { all -> all.size == 2 && all.all { it.vision && MinotModelCatalog.eyesOf(it) in long } } && long.all { it.repoId !in MinotModelCatalog.conversationRepoIds })
+        assertEquals(6, long.size); assertEquals(2, long.count { it.role == ModelRole.BOOST }); assertTrue(long.filter { it.role == ModelRole.CONVERSATION }.let { all -> all.size == 2 && all.all { it.vision && MinotModelCatalog.eyesOf(it) in long } } && long.all { it.repoId !in MinotModelCatalog.conversationRepoIds })
     }
 
     @Test fun theLongEnginePicksARouteThatFits() {
@@ -145,7 +145,8 @@ class WindowTest {
         override fun start(gpu: Boolean): String { alive = true; used = 0; fed.clear(); return if (gpu) "Adreno" else "" }
         override fun stop() { alive = false }
         private fun die(): Nothing { alive = false; throw fr.minot.llama.LongLost("signal 6 libggml-opencl.so") }
-        override fun open(file: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long { opened += "$tokens"; if (dieAt.firstOrNull() == -1) { dieAt.removeAt(0); die() }; return tokens.toLong() }
+        var scouts = mutableListOf<Boolean>()
+        override fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long { opened += "$tokens"; scouts += scout.isNotEmpty(); if (dieAt.firstOrNull() == -1) { dieAt.removeAt(0); die() }; return tokens.toLong() }
         override fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int) = handle
         override fun close(handle: Long) {}
         override fun used(handle: Long) = used
@@ -154,6 +155,8 @@ class WindowTest {
         override fun read(handle: Long, tokens: IntArray, from: Int): Int { used += tokens.size - from; return tokens.size - from }
         override fun image(handle: Long, eyes: String, image: ByteArray, threads: Int) = 258
         override fun next(handle: Long, greedy: Boolean): ByteArray? { if (dieAt.firstOrNull() == place) { dieAt.removeAt(0); die() }; return words.getOrNull(place++)?.let { "$it ".toByteArray() } }
+        override fun tune(handle: Long, threads: Int, guessing: Boolean) {}
+        override fun luck(handle: Long) = longArrayOf(0, 0, 0)
         override fun mark(handle: Long) = 1
         override fun forget(handle: Long, mark: Int) {}
         override fun back(handle: Long, mark: Int, position: Int) = true
@@ -178,6 +181,28 @@ class WindowTest {
         assertEquals("un deux trois quatre cinq ", text.toString()); assertFalse(engine.status.value.reused)
         // Un choix explicite de taille efface les échecs.
         store.uncap(); assertFalse(store.avoided(model.id, "P65536")); engine.release()
+    }
+
+    @Test fun theInstructionsAreReadBeforeTheFirstMessage() = kotlinx.coroutines.runBlocking {
+        val sum = "9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a"
+        val model = MinotModelCatalog.seed.first { it.id == "gemma4-e2b-128k" }.copy(sizeBytes = 4, sha256 = sum)
+        app.modelManager.file(model).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 11_500_000_000; availMem = 4_500_000_000 })
+        val port = Mortal(); val engine = LlamaEngine(app, app.modelManager, AcceleratorStore(app), app.care, { 65_536 }, port)
+        val request = ChatRequest(7, 8, "sys", emptyList(), "Compte")
+        engine.warm(model, "sys", false, 7); val read = port.used; assertTrue(read > 0)
+        engine.reply(model, request).collect {}; assertTrue(engine.status.value.reused)
+        // D’autres consignes : tout est relu, rien ne se mélange.
+        port.place = 0; engine.warm(model, "autre", false, 9); port.place = 0; engine.reply(model, request.copy(tail = 9, reply = 10)).collect {}; assertFalse(engine.status.value.reused)
+        engine.release()
+    }
+
+    @Test fun aCrashDropsTheAcceleratorBeforeTheWindow() {
+        val store = AcceleratorStore(app); assertFalse(store.scoutless("m")); store.dropScout("m"); assertTrue(store.scoutless("m"))
+        assertNull(store.drafts("m", Accelerator.CPU)); store.drafts("m", Accelerator.CPU, false); assertEquals(false, store.drafts("m", Accelerator.CPU)); assertNull(store.drafts("m", Accelerator.GPU))
+        assertEquals(0, store.threads("lite")); store.threads("lite", 4); assertEquals(4, store.threads("lite"))
+        // Le réglage mesuré vaut sur un téléphone frais ; chaud, le nombre de cœurs baisse toujours.
+        assertTrue(app.care.threads(2) == 2); assertTrue(app.care.threads(0) == app.care.pace.threads)
     }
 
     @Test fun charactersSplitBetweenTokensAreJoined() {

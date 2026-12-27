@@ -7,6 +7,8 @@ enum class ModelRole {
     MEANING,
     /** Module de vision d’un autre modèle, téléchargé avec lui. */
     EYES,
+    /** Petit modèle qui devine la suite pour un autre, téléchargé avec lui. */
+    BOOST,
 }
 
 data class AiModel(
@@ -29,4 +31,12 @@ data class AiModel(
     val vision: Boolean = false,
     /** Licence à accepter sur Hugging Face avant le téléchargement. */
     val gated: Boolean = false,
+    /** Milliards de paramètres utiles, 0 si inconnu. */
+    val billions: Double = 0.0,
+    /** Sortie du modèle d’origine, en millisecondes, 0 si inconnue. */
+    val born: Long = 0L,
+    /** Français annoncé par l’auteur, ou null s’il ne dit rien. */
+    val french: Boolean? = null,
+    /** Téléchargements du modèle d’origine. */
+    val fans: Long = 0L,
 )

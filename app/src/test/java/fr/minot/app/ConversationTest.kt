@@ -67,6 +67,22 @@ class ConversationTest {
         assertEquals(4, history.library.value.threads.single().messages.size)
     }
 
+    @Test fun theInstructionsReadAheadAreTheOnesUsed() {
+        for (model in listOf("qwen-06b", "gemma4-e4b")) {
+            app.install(model); app.fake.status.value = fr.minot.ai.EngineStatus(); app.settings.update { it.copy(preload = true) }
+            val early = ChatViewModel(app); val before = app.fake.warmed.size
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); until("lecture à l’avance") { app.fake.warmed.size > before }
+            val (tail, system) = app.fake.warmed.last(); assertEquals(early.state.value.current.id, tail)
+            assertTrue(early.send("Bonjour")); until("réponse") { !early.state.value.busy }
+            // Un seul caractère d’écart et tout serait relu.
+            app.fake.requests.last().let { assertEquals(system, it.system); assertEquals(tail, it.tail) }
+            // Une nouvelle discussion se prépare aussi.
+            val count = app.fake.warmed.size; early.open(null); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); until("nouvelle discussion") { app.fake.warmed.size > count }
+            assertEquals(early.state.value.current.id, app.fake.warmed.last().first)
+            app.settings.update { it.copy(preload = false) }
+        }
+    }
+
     @Test fun retryReplacesTheLastAnswer() {
         say("Un"); say("Deux")
         assertTrue(chat.send("Deux", retry = true)); until("nouvel essai") { !chat.state.value.busy }

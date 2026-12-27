@@ -24,10 +24,6 @@ import java.util.Locale
 
 data class BenchState(val running: Accelerator? = null, val results: List<BenchResult> = emptyList(), val preferred: Accelerator? = null, val note: String? = null)
 
-/** Le moteur le plus agréable : la vitesse de lecture compte quatre fois moins que celle de l’écriture. */
-internal fun fastest(results: List<BenchResult>): Accelerator? = results.filter { it.error == null && it.decode > 0 && it.prefill > 0 }
-    .minByOrNull { 400 / it.prefill + 100 / it.decode }?.accelerator
-
 class BenchViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MinotApplication
     private val saved = app.getSharedPreferences("minot_bench", Context.MODE_PRIVATE)
@@ -39,7 +35,7 @@ class BenchViewModel(application: Application) : AndroidViewModel(application) {
         if (job?.isActive == true) return
         val results = Accelerator.entries.mapNotNull { a ->
             saved.getString("${model.id}:${a.name}", null)?.let { raw -> runCatching {
-                JSONObject(raw).run { BenchResult(a, getDouble("prefill"), getDouble("decode"), getDouble("first"), getDouble("load")) }
+                JSONObject(raw).run { BenchResult(a, getDouble("prefill"), getDouble("decode"), getDouble("first"), getDouble("load"), threads = optInt("threads"), plain = optDouble("plain", 0.0)) }
             }.getOrNull() }
         }
         mutable.update { it.copy(results = results, note = null) }
@@ -61,10 +57,13 @@ class BenchViewModel(application: Application) : AndroidViewModel(application) {
                     mutable.update { it.copy(running = accelerator) }
                     val result = app.engine.bench(model, accelerator)
                     if (result.error == null) saved.edit { putString("${model.id}:${accelerator.name}", JSONObject().put("prefill", result.prefill).put("decode", result.decode)
-                        .put("first", result.firstToken).put("load", result.load).toString()) }
+                        .put("first", result.firstToken).put("load", result.load).put("threads", result.threads).put("plain", result.plain).toString()) }
                     mutable.update { it.copy(results = it.results + result) }
                 }
-                fastest(mutable.value.results)?.let { app.accelerators.rememberFastest(model.id, it) }
+                fastest(mutable.value.results)?.let { best ->
+                    app.accelerators.rememberFastest(model.id, best)
+                    app.trials.speed(model.id, mutable.value.results.first { it.accelerator == best }.decode, best)
+                }
             } finally { mutable.update { it.copy(running = null) } }
         }
     }
@@ -95,7 +94,7 @@ fun BenchPage(model: AiModel?, busy: Boolean, back: () -> Unit) {
             } }
             Panel { Toggle("Préparer le modèle à l’avance", "Au lancement, sauf si la batterie est faible ou le téléphone chaud", options.preload) { on -> app.settings.update { it.copy(preload = on) } } }
             Heading("Test sur ce téléphone")
-            Text(model?.let { "Mesure la vitesse de ${it.name} avec chaque moteur. Compte une à trois minutes." } ?: "Télécharge un modèle de conversation pour lancer le test.", style = fonts.bodyMedium)
+            Text(model?.let { "Mesure la vitesse de ${it.name} avec chaque moteur, cherche le bon nombre de cœurs et garde l’écriture anticipée si elle aide. Compte deux à cinq minutes." } ?: "Télécharge un modèle de conversation pour lancer le test.", style = fonts.bodyMedium)
             state.results.forEach { result -> ResultCard(result, state.results.count { it.error == null } > 1 && fastest(state.results) == result.accelerator) }
             state.running?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -124,7 +123,7 @@ internal fun report(app: MinotApplication, model: AiModel?, results: List<BenchR
     model?.let { m -> app.accelerators.blocked(m.id).takeIf { it.isNotEmpty() }?.let { appendLine("Moteurs écartés : " + it.joinToString { a -> a.label }) } }
     appendLine("Mémoire libre : ${memory.availMem / 1_000_000} Mo")
     app.accelerators.incidents().forEach { appendLine("Incident du moteur long, $it") }
-    results.forEach { r -> appendLine("${r.accelerator.label} : " + (r.error ?: String.format(Locale.FRANCE, "lecture %.0f tok/s, génération %.1f tok/s, première réponse %.2f s, chargement %.2f s", r.prefill, r.decode, r.firstToken, r.load))) }
+    results.forEach { r -> appendLine("${r.accelerator.label} : " + (r.error ?: String.format(Locale.FRANCE, "lecture %.0f tok/s, génération %.1f tok/s, première réponse %.2f s, chargement %.2f s, cœurs %d, sans anticipation %.1f tok/s", r.prefill, r.decode, r.firstToken, r.load, r.threads, r.plain))) }
     append("Dernière conversation vocale : ${app.calls}")
 }
 
@@ -147,6 +146,8 @@ private fun ResultCard(result: BenchResult, best: Boolean) {
             Speed("Lecture", result.prefill, 1500.0); Speed("Génération", result.decode, 40.0)
             Fact("Première réponse", number(result.firstToken, 2) + " s")
             Fact("Chargement", number(result.load, 2) + " s")
+            if (result.threads > 0) Fact("Cœurs retenus", "${result.threads}")
+            if (result.plain > 0) Fact("Écriture anticipée", if (result.decode > result.plain * 1.02) "+" + number((result.decode / result.plain - 1) * 100, 0) + " %" else "Coupée, sans gain ici")
         }
     }
 }

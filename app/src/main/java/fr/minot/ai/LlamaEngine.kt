@@ -107,6 +107,9 @@ class LlamaEngine(
         live?.takeIf { port.alive }?.let { tail in it.tails && it.system == system && it.thinks == thinking && document in it.documents && mutable.value.used + 6000 < window } == true
     override fun candidates(model: AiModel): List<Accelerator> = if (adreno) listOf(Accelerator.GPU, Accelerator.CPU) else listOf(Accelerator.CPU)
 
+    private fun threads() = care.threads(store.threads("long"))
+    private fun scout(model: AiModel) = MinotModelCatalog.boostOf(model)?.takeIf { !store.scoutless(model.id) && manager.hasValidChecksum(it) }?.let { manager.file(it).absolutePath }.orEmpty()
+
     private fun prepare(model: AiModel): Long {
         if (handle != 0L && port.alive && mutable.value.modelId == model.id && asked == wanted(model)) return handle
         shut()
@@ -116,7 +119,8 @@ class LlamaEngine(
             val all = longRoutes(wanted(model), memory().availMem shr 20, model.sizeBytes * 65 / 100 shr 20, adreno, store.preferred)
             var failure: Exception? = null
             // La route la plus sûre a droit à un second essai : la mémoire a pu manquer juste à ce moment-là.
-            for (next in all.filterNot { store.avoided(model.id, it.key) }.ifEmpty { all.takeLast(1) }.let { it + it.last() }) {
+            for (next in all.filterNot { store.avoided(model.id, it.key) }.ifEmpty { all.takeLast(1) }.let { if (scout(model).isEmpty()) it + it.last() else it.take(1) + it + it.last() }) {
+                if (store.avoided(model.id, next.key) && next != all.last()) continue
                 try {
                     val opened = open(model, next)
                     handle = opened; route = next
@@ -133,7 +137,7 @@ class LlamaEngine(
     private fun open(model: AiModel, next: LongRoute): Long {
         val name = port.start(next.gpu)
         check(!next.gpu || name.isNotEmpty()) { "GPU non reconnu" }
-        val h = port.open(manager.file(model).absolutePath, next.window, next.gpu, next.repack, care.pace.threads)
+        val h = port.open(manager.file(model).absolutePath, scout(model), next.window, next.gpu, next.repack, threads())
         // Même épreuve que pour LiteRT : un GPU qui déforme les nombres ne doit pas passer inaperçu.
         if (next.gpu && store.precision(model.id) == null) {
             mutable.update { it.copy(checking = true) }
@@ -146,8 +150,11 @@ class LlamaEngine(
         return h
     }
     /** Note l’incident et écarte la route : jusqu’à la prochaine version si le moteur a planté, quelques heures si la mémoire a manqué. */
-    private fun blame(model: AiModel, route: LongRoute, error: LongLost) =
+    private fun blame(model: AiModel, route: LongRoute, error: LongLost) {
+        // Un plantage avec l’écriture anticipée l’accuse d’abord : la même taille est réessayée sans elle.
+        if (error.crash != null && scout(model).isNotEmpty()) { store.dropScout(model.id); store.note(route.label + " · anticipation", error.crash.orEmpty()); return }
         store.avoid(model.id, route.key, route.label, error.crash ?: error.message.orEmpty(), error.hung || error.crash?.let { route.gpu || !it.startsWith("erreur") } == true)
+    }
 
     private fun tokens(h: Long, text: String, special: Boolean) = port.tokens(h, text.toByteArray(), special)
     /** Balises aux rangs pairs, contenu libre aux rangs impairs. */
@@ -169,6 +176,25 @@ class LlamaEngine(
     }
 
     override suspend fun load(model: AiModel, vision: Boolean) { withContext(worker) { lock.withLock { try { prepare(model) } finally { rest() } } } }
+
+    /** Lit les consignes avant le premier message : il ne reste alors que la question à lire. */
+    override suspend fun warm(model: AiModel, system: String, thinking: Boolean, tail: Long) = withContext(worker) {
+        lock.withLock {
+            try {
+                val h = prepare(model)
+                val now = live
+                if (now != null && now.marks.isEmpty() && now.system == system && now.thinks == thinking && port.used(h) > 0) { now.tails += tail; return@withLock }
+                // Une vraie discussion déjà lue vaut plus que des consignes prêtes.
+                if (now != null && now.marks.isNotEmpty() && port.used(h) > 4000) return@withLock
+                live = null
+                port.clear(h)
+                val (first, opening) = GemmaTurns.opening(system, thinking)
+                try { read(h, tokens(h, listOf(first + opening[0], opening[1], opening[2]))) { _, _ -> } }
+                catch (stop: CancellationException) { withContext(NonCancellable) { if (port.alive) port.clear(h) }; throw stop }
+                live = Live(system, thinking, setOf(tail))
+            } catch (error: LongLost) { route?.let { blame(model, it, error) }; shut() } finally { rest() }
+        }
+    }
 
     override fun reply(model: AiModel, request: ChatRequest): Flow<String> = channelFlow {
         lock.withLock {
@@ -231,7 +257,7 @@ class LlamaEngine(
                 if (seen > 0) {
                     val eyes = manager.file(checkNotNull(MinotModelCatalog.eyesOf(model))).absolutePath
                     feed(h, GemmaTurns.USER)
-                    request.images.forEach { currentCoroutineContext().ensureActive(); port.image(h, eyes, it, care.pace.threads) }
+                    request.images.forEach { currentCoroutineContext().ensureActive(); port.image(h, eyes, it, threads()) }
                 }
                 val base = port.used(h)
                 read(h, question) { done, all -> if (all > 1500) request.onRead(base + done, base + all) }
@@ -291,7 +317,7 @@ class LlamaEngine(
                 val gpu = mutable.value.accelerator == Accelerator.GPU
                 val (first, opening) = GemmaTurns.opening(system, false)
                 val all = tokens(handle, listOf(first + opening[0], opening[1], opening[2] + GemmaTurns.USER, prompt.trim(), GemmaTurns.END + GemmaTurns.MODEL))
-                val side = port.fork(handle, (all.size + maxOutputTokens + 64 + 1023) / 1024 * 1024, gpu, care.pace.threads)
+                val side = port.fork(handle, (all.size + maxOutputTokens + 64 + 1023) / 1024 * 1024, gpu, threads())
                 try {
                     read(side, all) { _, _ -> }
                     val pieces = Utf8Pieces(); val out = StringBuilder()
@@ -319,15 +345,28 @@ class LlamaEngine(
             try {
                 check(accelerator in candidates(model) && manager.hasValidChecksum(model))
                 fun seconds(from: Long) = (System.nanoTime() - from) / 1e9
+                val gpu = accelerator == Accelerator.GPU
+                // Même façon d’ouvrir le modèle que dans une discussion : la mesure doit ressembler à l’usage.
+                val way = if (gpu) LongRoute(true, 8192) else longRoutes(8192, memory().availMem shr 20, model.sizeBytes * 65 / 100 shr 20, false, Accelerator.CPU).first { it.window == 8192 }
                 val start = System.nanoTime()
-                h = open(model, LongRoute(accelerator == Accelerator.GPU, 4096))
+                h = open(model, way)
                 val load = seconds(start)
                 val text = tokens(h, "Le port se réveille doucement et les pêcheurs préparent leurs filets. ".repeat(80), false).copyOf(1024)
                 val reading = System.nanoTime(); read(h, text) { _, _ -> }
                 port.next(h, true); val first = seconds(reading)
-                val writing = System.nanoTime(); var count = 0
-                while (count < 48) { currentCoroutineContext().ensureActive(); if (port.next(h, true) == null) break; count++ }
-                BenchResult(accelerator, text.size / first, count.coerceAtLeast(1) / seconds(writing), first, load)
+                /** Vitesse sur une vraie réponse : un texte répété flatterait l’écriture anticipée. */
+                suspend fun pace(threads: Int, guessing: Boolean, most: Int): Double {
+                    port.clear(h); port.tune(h, threads, guessing)
+                    feed(h, "<bos>" + GemmaTurns.USER, "Explique simplement pourquoi le ciel est bleu, puis pourquoi il devient rouge le soir.", GemmaTurns.END + GemmaTurns.MODEL)
+                    val from = System.nanoTime(); var count = 0
+                    while (count < most) { currentCoroutineContext().ensureActive(); if (port.next(h, true) == null) break; count++ }
+                    return count.coerceAtLeast(1) / seconds(from)
+                }
+                var best = threads()
+                if (!gpu) { best = care.threadChoices.ifEmpty { listOf(best) }.maxBy { pace(it, false, 20) }; store.threads("long", best) }
+                val plain = pace(best, false, 40)
+                val quick = pace(best, true, 90)
+                BenchResult(accelerator, text.size / first, maxOf(plain, quick), first, load, threads = if (gpu) 0 else best, plain = plain)
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 BenchResult(accelerator, error = "Non disponible avec ce modèle")
@@ -371,6 +410,7 @@ class Engines(private val lite: ChatEngine, private val long: ChatEngine, scope:
     override fun remembers(tail: Long, system: String, thinking: Boolean, document: String) = current.value.remembers(tail, system, thinking, document)
     override fun candidates(model: AiModel) = of(model).candidates(model)
     override suspend fun load(model: AiModel, vision: Boolean) = use(model).load(model, vision)
+    override suspend fun warm(model: AiModel, system: String, thinking: Boolean, tail: Long) = use(model).warm(model, system, thinking, tail)
     override fun reply(model: AiModel, request: ChatRequest): Flow<String> = flow { emitAll(use(model).reply(model, request)) }
     override suspend fun once(system: String, prompt: String, maxOutputTokens: Int) = current.value.once(system, prompt, maxOutputTokens)
     override fun cancel() = current.value.cancel()

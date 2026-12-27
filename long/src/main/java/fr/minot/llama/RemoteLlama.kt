@@ -18,7 +18,8 @@ interface LlamaPort {
     fun start(gpu: Boolean): String
     /** Arrête le moteur et rend toute sa mémoire, y compris celle du GPU. */
     fun stop()
-    fun open(file: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long
+    /** [scout] : petit modèle qui devine la suite, ou vide. */
+    fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int): Long
     fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int): Long
     fun close(handle: Long)
     fun used(handle: Long): Int
@@ -29,6 +30,10 @@ interface LlamaPort {
     /** Ajoute une image au contexte avec le module de vision [eyes]. Renvoie les jetons occupés. */
     fun image(handle: Long, eyes: String, image: ByteArray, threads: Int): Int
     fun next(handle: Long, greedy: Boolean): ByteArray?
+    /** Nombre de cœurs, et écriture anticipée ou non. */
+    fun tune(handle: Long, threads: Int, guessing: Boolean)
+    /** Jetons devinés justes, jetons proposés, et 1 si le petit modèle est ouvert. */
+    fun luck(handle: Long): LongArray
     fun mark(handle: Long): Int
     fun forget(handle: Long, mark: Int)
     fun back(handle: Long, mark: Int, position: Int): Boolean
@@ -110,7 +115,7 @@ class RemoteLlama(private val context: Context) : LlamaPort {
         } finally { now.left = 0 }
     }
 
-    override fun open(file: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int) = call(240) { it.open(file, tokens, gpu, repack, threads) }
+    override fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int) = call(240) { it.open(file, scout, tokens, gpu, repack, threads) }
     override fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int) = call(60) { it.fork(handle, tokens, gpu, threads) }
     override fun close(handle: Long) = call(60) { it.close(handle) }
     override fun used(handle: Long) = call(30) { it.used(handle) }
@@ -127,6 +132,8 @@ class RemoteLlama(private val context: Context) : LlamaPort {
         return call(240) { it.image(handle, eyes, threads) }
     }
     override fun next(handle: Long, greedy: Boolean): ByteArray? = call(90) { it.next(handle, greedy) }
+    override fun tune(handle: Long, threads: Int, guessing: Boolean) = call(30) { it.tune(handle, threads, guessing) }
+    override fun luck(handle: Long): LongArray = call(30) { it.luck(handle) }
     override fun mark(handle: Long) = call(60) { it.mark(handle) }
     override fun forget(handle: Long, mark: Int) = call(30) { it.forget(handle, mark) }
     override fun back(handle: Long, mark: Int, position: Int) = call(60) { it.back(handle, mark, position) }

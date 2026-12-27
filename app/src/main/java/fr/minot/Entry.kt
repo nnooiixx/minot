@@ -19,6 +19,8 @@ sealed interface Incoming {
     data class Text(val text: String) : Incoming
     data class Files(val uris: List<Uri>) : Incoming
     data class Shortcut(val kind: Quick) : Incoming
+    /** Ouvre le détecteur de modèles, depuis la notification. */
+    data object Detector : Incoming
 }
 enum class Quick(val label: String, internal val art: Sprite) {
     CHAT("Nouvelle discussion", Sprite.WRITE),
@@ -44,6 +46,7 @@ internal fun read(intent: Intent): Incoming? {
                 text.takeIf { it.length <= 4096 }?.let { (plan(it) as? WebPlan.Pages)?.urls?.firstOrNull()?.toString() }?.let { Incoming.Link(it) } ?: passage(text)
             }
         } else runCatching { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull()?.let { files(listOf(it)) }
+        fr.minot.ai.CatalogWatch.OPEN -> Incoming.Detector
         Intent.ACTION_PROCESS_TEXT -> passage(runCatching { intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString() }.getOrNull())
         Intent.ACTION_SEND_MULTIPLE -> runCatching { IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull()?.let { files(it) }
         else -> null

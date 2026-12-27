@@ -117,7 +117,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             manager.file(model).delete()
             File(manager.file(model).path + ".part").delete()
-            fr.minot.ai.MinotModelCatalog.eyesOf(model)?.let { eyes -> downloads.pause(eyes.id); downloads.forget(eyes.id); manager.file(eyes).delete(); manager.partialFile(eyes).delete() }
+            fr.minot.ai.MinotModelCatalog.helpersOf(model).forEach { eyes -> downloads.pause(eyes.id); downloads.forget(eyes.id); manager.file(eyes).delete(); manager.partialFile(eyes).delete() }
             update(model.id) {
                 it.copy(
                     downloaded = false,

@@ -26,7 +26,7 @@ class LongService : Service() {
             LlamaNative.nativeGuard(crash)
             LlamaNative.nativeInit(applicationInfo.nativeLibraryDir, gpu)
         }
-        override fun open(file: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int) = run { LlamaNative.nativeOpen(file, tokens, gpu, repack, threads) }
+        override fun open(file: String, scout: String, tokens: Int, gpu: Boolean, repack: Boolean, threads: Int) = run { LlamaNative.nativeOpen(file, scout, tokens, gpu, repack, threads) }
         override fun fork(handle: Long, tokens: Int, gpu: Boolean, threads: Int) = run { LlamaNative.nativeFork(handle, tokens, gpu, threads) }
         override fun close(handle: Long) = run { LlamaNative.nativeClose(handle) }
         override fun used(handle: Long) = run { LlamaNative.nativeUsed(handle) }
@@ -37,6 +37,8 @@ class LongService : Service() {
         override fun read(handle: Long, tokens: IntArray) = run { LlamaNative.nativeRead(handle, tokens, 0) }
         override fun image(handle: Long, eyes: String, threads: Int) = run { val all = text.toByteArray(); text.reset(); LlamaNative.nativeImage(handle, eyes, all, threads) }
         override fun next(handle: Long, greedy: Boolean) = run { LlamaNative.nativeNext(handle, greedy) }
+        override fun tune(handle: Long, threads: Int, guessing: Boolean) = run { LlamaNative.nativeTune(handle, threads, guessing) }
+        override fun luck(handle: Long): LongArray = run { LlamaNative.nativeLuck(handle) }
         override fun mark(handle: Long) = run { LlamaNative.nativeMark(handle) }
         override fun forget(handle: Long, mark: Int) = run { LlamaNative.nativeForget(handle, mark) }
         override fun back(handle: Long, mark: Int, position: Int) = run { LlamaNative.nativeReturn(handle, mark, position) }

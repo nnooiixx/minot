@@ -63,6 +63,23 @@ class ScreensTest {
     }
     private fun wait(text: String) = rule.waitUntil(15_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
+    @Test fun detectorFindsTriesAndKeeps() {
+        app.install("gemma4-e2b"); app.install("qwen-06b")
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 11_500_000_000; availMem = 5_000_000_000 })
+        app.getSharedPreferences("minot_model_catalog", 0).edit().putString("models_json_2", "[]").putLong("updated_at", System.currentTimeMillis()).commit()
+        rule.setContent { MinotApp(fr.minot.Incoming.Detector) }
+        wait("Quel modèle est fait"); shot("detecteur-accueil")
+        app.getSharedPreferences("minot_detector", 0).edit().putBoolean("scanned", true).commit()
+        rule.onNodeWithContentDescription("Retour").performClick(); wait("Mieux que tes modèles actuels".uppercase()); shot("modeles-detecteur")
+        rule.onNodeWithText("Mieux que tes modèles actuels".uppercase()).performClick()
+        wait("Voici les meilleurs"); shot("detecteur")
+        app.fake.answer = { listOf("Un rond rouge avec 47") }
+        rule.onAllNodesWithText("Essai réel")[0].performScrollTo().performClick(); rule.waitForIdle()
+        rule.waitUntil(15_000) { app.trials["gemma4-e2b"]?.asked == 8 }
+        wait("Essayé sur ton téléphone"); rule.onAllNodesWithText("Essayé sur ton téléphone", substring = true)[0].performScrollTo(); shot("detecteur-essai")
+        rule.onNodeWithText("Écouter ta voix".uppercase()).performScrollTo(); shot("detecteur-ecoute")
+        rule.onNodeWithText("Surveiller les nouveautés").performScrollTo().performClick(); assertEquals(false, app.settings.options.value.watch); shot("detecteur-bas")
+    }
     @Test fun chatWithMarkdownAndSources() {
         app.fake.answer = { listOf("## Marseille\nIl fait **beau** aujourd’hui [1], avec un `mistral` modéré [2].\n\n| Moment | Ciel | Temp. |\n|:--|:-:|--:|\n| Matin | Clair | 9 |\n| Après-midi | Soleil | 14 |\n\n- Prends une veste\n  - légère\n\n```kotlin\nfun main() = println(\"Oh Minot !\") // salut\n```") }
         rule.setContent { MinotApp() }

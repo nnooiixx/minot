@@ -42,6 +42,8 @@ open class MinotApplication : Application() {
     val backups by lazy { Backups(this) }
     val calls = CallStats()
     val whisper by lazy { WhisperEngine(modelManager, care) }
+    val trials by lazy { TrialStore(this) }
+    open val examiner by lazy { Examiner(this, engine, accelerators, { model, sound -> whisper.transcribe(model, sound) }) }
     internal open val keys: KeyWrapper get() = KeystoreWrapper()
     internal val vault by lazy { Vault(File(filesDir, "vault"), keys) }
     val history by lazy { History(vault, scope).also { it.load() } }
@@ -60,7 +62,9 @@ open class MinotApplication : Application() {
     fun wake() {
         if (!upkeep.compareAndSet(false, true)) return
         downloads.resume()
+        scope.launch(Dispatchers.IO) { runCatching { downloads.boost() } }
         scope.launch(Dispatchers.IO) { runCatching { reminders.rearm() } }
+        scope.launch(Dispatchers.IO) { runCatching { fr.minot.ai.CatalogWatch.plan(this@MinotApplication, settings.options.value.watch) } }
         scope.launch { finder.follow(downloads.state.map { it[MinotModelCatalog.meaning.id]?.done == true }.distinctUntilChanged()) }
     }
     open val files by lazy { FileReader(this) }

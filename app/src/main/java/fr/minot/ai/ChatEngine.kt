@@ -51,6 +51,10 @@ data class BenchResult(
     val firstToken: Double = 0.0,
     val load: Double = 0.0,
     val error: String? = null,
+    /** Nombre de cœurs retenu, 0 sans objet. */
+    val threads: Int = 0,
+    /** Vitesse sans écriture anticipée, 0 si elle n’a pas été comparée. */
+    val plain: Double = 0.0,
 )
 
 interface ChatEngine {
@@ -65,6 +69,8 @@ interface ChatEngine {
     /** Vrai si ce document, donné en entier plus tôt, est encore sous les yeux du modèle pour la prochaine question. */
     fun remembers(tail: Long, system: String, thinking: Boolean, document: String): Boolean = false
     suspend fun load(model: AiModel, vision: Boolean = false)
+    /** Charge le modèle et lui fait lire les consignes d’une discussion encore vide, dont [tail] est le numéro. */
+    suspend fun warm(model: AiModel, system: String, thinking: Boolean, tail: Long) = load(model)
     fun reply(model: AiModel, request: ChatRequest): Flow<String>
     /** Conversation courte et isolée, par exemple pour résumer. Ne perturbe pas la discussion en cours. */
     suspend fun once(system: String, prompt: String, maxOutputTokens: Int): String
@@ -90,7 +96,7 @@ class LiteRtEngine(
 ) : ChatEngine {
     private data class Facts(val vision: Boolean, val gpu: Boolean, val visionGpu: Boolean, val tokens: Int, val drafts: Boolean, val thinks: Boolean, val dynamic: Boolean = false)
     /** Le modèle garde le réglage de réflexion du début de la conversation : en changer impose de la rouvrir. */
-    private class Live(val conversation: Conversation, val system: String, val thinks: Boolean, var tail: Long)
+    private class Live(val conversation: Conversation, val system: String, val thinks: Boolean, var tail: Long, var fresh: Boolean = false)
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Minot-LLM") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
@@ -139,10 +145,10 @@ class LiteRtEngine(
     override fun candidates(model: AiModel): List<Accelerator> =
         acceleratorPlan(model.soc != null, facts(model).gpu, null, emptySet())
 
-    private fun backend(accelerator: Accelerator): Backend = when (accelerator) {
+    private fun backend(accelerator: Accelerator, cores: Int? = null): Backend = when (accelerator) {
         Accelerator.NPU -> Backend.NPU(context.applicationInfo.nativeLibraryDir)
         Accelerator.GPU -> Backend.GPU()
-        Accelerator.CPU -> Backend.CPU(care.pace.threads)
+        Accelerator.CPU -> Backend.CPU(cores ?: care.threads(store.threads("lite")))
     }
 
     private fun prepare(model: AiModel, wantVision: Boolean): Engine {
@@ -170,7 +176,7 @@ class LiteRtEngine(
                         maxNumTokens = if (model.soc != null) null else size,
                         cacheDir = context.cacheDir.absolutePath,
                         activationDataType = if (full) ActivationDataType.FLOAT32 else null,
-                        speculativeDecodingConfig = if (known.drafts && gpu)
+                        speculativeDecodingConfig = if (known.drafts && (store.drafts(model.id, accelerator) ?: (gpu || model.sizeBytes >= CPU_DRAFTS)))
                             SpeculativeDecodingConfig(SpeculativeDecodingMode.ADAPTIVE) else null,
                     ))
                     try {
@@ -230,6 +236,21 @@ class LiteRtEngine(
         lock.withLock { prepare(model, vision); rest() }
     }
 
+    /** Prépare une discussion vide dont les consignes sont déjà lues. */
+    override suspend fun warm(model: AiModel, system: String, thinking: Boolean, tail: Long) = withContext(worker) {
+        lock.withLock {
+            val ready = prepare(model, vision)
+            val now = live
+            // Une longue discussion déjà lue vaut plus que des consignes prêtes.
+            if (now != null && !now.fresh && now.conversation.isAlive && now.conversation.getTokenCount() > PRECIOUS) { rest(); return@withLock }
+            if (now == null || !now.fresh || now.system != system || now.thinks != thinking) {
+                closeLive()
+                live = Live(ready.createConversation(quietConfig(system, thinking = if (thinking) 1024 else 0).copy(prefillPrefaceOnInit = true)), system, thinking, tail, fresh = true)
+            } else now.tail = tail
+            rest()
+        }
+    }
+
     override fun reply(model: AiModel, request: ChatRequest): Flow<String> = channelFlow {
         lock.withLock {
             idle?.cancel()
@@ -241,6 +262,7 @@ class LiteRtEngine(
                     it.conversation.getTokenCount() + needed < limit
             }
             if (kept == null) closeLive()
+            kept?.fresh = false
             val current = kept ?: Live(ready.createConversation(quietConfig(request.system, request.history, request.thinking)), request.system, request.thinking > 0, request.tail).also { live = it }
             mutable.update { it.copy(reused = kept != null) }
             var complete = false
@@ -302,19 +324,43 @@ class LiteRtEngine(
             try {
                 check(manager.hasValidChecksum(model)) { "Fichier incomplet." }
                 val small = model.soc != null
-                val info = store.guarded(model.id, accelerator) {
-                    benchmark(
-                        modelPath = manager.file(model).absolutePath, backend = backend(accelerator),
-                        prefillTokens = if (small) 128 else 256, decodeTokens = 64,
-                        cacheDir = context.cacheDir.absolutePath,
-                        maxNumTokens = if (small) null else 1024,
-                    )
-                }
-                BenchResult(accelerator, info.lastPrefillTokensPerSecond, info.lastDecodeTokensPerSecond,
-                    info.timeToFirstTokenInSecond, info.initTimeInSecond)
+                fun measure(cores: Int?, read: Int, write: Int) = benchmark(
+                    modelPath = manager.file(model).absolutePath, backend = backend(accelerator, cores),
+                    prefillTokens = read, decodeTokens = write, cacheDir = context.cacheDir.absolutePath, maxNumTokens = if (small) null else 1024,
+                )
+                // Le bon nombre de cœurs change d’une puce à l’autre : trop de cœurs lents freinent les rapides.
+                val cores = if (accelerator != Accelerator.CPU) null else care.threadChoices.takeIf { it.size > 1 }?.maxBy {
+                    ensureActive(); measure(it, 128, 24).run { 1 / (400 / lastPrefillTokensPerSecond + 100 / lastDecodeTokensPerSecond) }
+                }?.also { store.threads("lite", it) }
+                val info = store.guarded(model.id, accelerator) { measure(cores, if (small) 128 else 256, 64) }
+                // L’écriture anticipée n’est gardée que si elle accélère vraiment ce modèle sur ce téléphone.
+                var plain = 0.0; var quick = 0.0
+                if (!small && facts(model).drafts) runCatching {
+                    plain = written(model, accelerator, cores, false); quick = written(model, accelerator, cores, true)
+                    store.drafts(model.id, accelerator, quick > plain)
+                }.onFailure { if (it is CancellationException) throw it; store.drafts(model.id, accelerator, false) }
+                BenchResult(accelerator, info.lastPrefillTokensPerSecond, if (plain > 0) maxOf(plain, quick) else info.lastDecodeTokensPerSecond,
+                    info.timeToFirstTokenInSecond, info.initTimeInSecond, threads = cores ?: 0, plain = plain)
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 BenchResult(accelerator, error = "Non disponible avec ce modèle")
+            }
+        }
+    }
+
+    /** Jetons par seconde sur une vraie réponse, avec ou sans écriture anticipée. */
+    private suspend fun written(model: AiModel, accelerator: Accelerator, cores: Int?, drafts: Boolean): Double {
+        currentCoroutineContext().ensureActive()
+        return store.guarded(model.id, accelerator) {
+            Engine(EngineConfig(modelPath = manager.file(model).absolutePath, backend = backend(accelerator, cores), maxNumTokens = 1024, cacheDir = context.cacheDir.absolutePath,
+                speculativeDecodingConfig = if (drafts) SpeculativeDecodingConfig(SpeculativeDecodingMode.ADAPTIVE) else null)).use { trial ->
+                trial.initialize()
+                trial.createConversation(quietConfig("").copy(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0))).use { talk ->
+                    talk.sendMessage("Bonjour", maxOutputToken = 4)
+                    val before = talk.getTokenCount(); val start = System.nanoTime()
+                    talk.sendMessage("Explique simplement pourquoi le ciel est bleu, puis pourquoi il devient rouge le soir.", maxOutputToken = 96)
+                    (talk.getTokenCount() - before) / ((System.nanoTime() - start) / 1e9)
+                }
             }
         }
     }
@@ -342,6 +388,10 @@ class LiteRtEngine(
 
     private companion object {
         const val IMAGE_TOKENS = 300
+        /** Sur processeur, Google conseille l’écriture anticipée pour E4B seulement : les petits modèles y perdent parfois. */
+        const val CPU_DRAFTS = 3_000_000_000L
+        /** Jetons à partir desquels une discussion lue mérite d’être gardée. */
+        const val PRECIOUS = 4000
         const val IDLE_MS = 10 * 60 * 1000L
     }
 }

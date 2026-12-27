@@ -18,6 +18,8 @@ set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
 set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
 
 if(ANDROID)
+    # Noyaux d’Arm (KleidiAI), utilisés seulement par les processeurs qui ont les instructions voulues.
+    set(GGML_CPU_KLEIDIAI ON CACHE BOOL "" FORCE)
     FetchContent_Declare(opencl_headers
         GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-Headers.git
         GIT_TAG v2025.07.22

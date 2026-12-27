@@ -104,16 +104,39 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun choose(text:String, files:List<Attachment>, opening:Boolean):AiModel {
         if(!app.settings.options.value.auto) return manager.llm
         return pick(manager.models.filter(manager::isDownloaded),manager.llm,engine.status.value.modelId,text,files.any { it.kind==Kind.IMAGE },files.any { it.kind==Kind.DOCUMENT },
-            opening,app.care.pace.smooth,memory)
+            opening,app.care.pace.smooth,memory,app.trials.all().filterValues { !it.failed && it.asked>0 && it.good*4>=it.asked*3 }.keys)
     }
     private val live get()=manager.models.firstOrNull { it.id==mutable.value.loaded } ?: manager.llm
 
     /** Charge le modèle choisi avant le premier message, si la batterie et la température le permettent. */
     fun preload() {
         val model=choose("",emptyList(),mutable.value.current.messages.isEmpty())
-        if(!app.settings.options.value.preload || !app.care.pace.background || !manager.isDownloaded(model) || mutable.value.busy || mutable.value.loaded==model.id) return
+        val empty=mutable.value.current.messages.isEmpty()
+        if(!app.settings.options.value.preload || !app.care.pace.background || !manager.isDownloaded(model) || mutable.value.busy || mutable.value.loaded==model.id && !empty) return
         background?.cancel()
-        background=scope.launch { delay(600); try { engine.load(model) } catch(e:CancellationException) { throw e } catch(_:Exception) {} }
+        background=scope.launch {
+            delay(600)
+            try {
+                engine.load(model)
+                // Une discussion neuve : les consignes sont lues tout de suite, il ne restera que ta question.
+                val thread=mutable.value.current
+                if(empty && thread.messages.isEmpty() && !mutable.value.busy) brief(model,thread,oral=false,making=false,deep=false,agentFor(model),kitFor(model),app.care.pace).let { engine.warm(model,it.system,it.thinking>0,thread.id) }
+            } catch(e:CancellationException) { throw e } catch(_:Exception) {}
+        }
+    }
+    private class Brief(val limit:Int,val fast:Boolean,val exact:Boolean,val rooms:Rooms,val thinking:Int,val system:String)
+    private fun kitFor(model:AiModel)=if(model.sizeBytes>AGENT) kit else emptyList()
+    private fun agentFor(model:AiModel)=model.sizeBytes>AGENT && app.settings.options.value.web!=WebMode.NEVER && !mutable.value.current.private
+    /** Place disponible et consignes d’un message. Même calcul pour la lecture à l’avance et pour la vraie question. */
+    private suspend fun brief(model:AiModel,thread:ThreadData,oral:Boolean,making:Boolean,deep:Boolean,agent:Boolean,kit:List<Connector>,pace:Pace):Brief {
+        val options=app.settings.options.value
+        val limit=withContext(Dispatchers.IO) { engine.contextTokens(model) }
+        val fast=engine.status.value.accelerator!=Accelerator.CPU && pace.smooth
+        val exact=engine.status.value.accelerator!=Accelerator.GPU || engine.precision(model)!=Precision.LOOSE
+        val rooms=roomsFor(limit,fast,exact)
+        val thinking=if(options.think && !oral && !making && !deep && pace.smooth && withContext(Dispatchers.IO) { engine.thinks(model) }) minOf(1024,limit/4) else 0
+        val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
+        return Brief(limit,fast,exact,rooms,thinking,systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary,tools=agent,connectors=if(making) emptyList() else kit))
     }
 
     fun dismissError() { mutable.update { it.copy(error = null) } }
@@ -128,6 +151,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         hush()
         mutable.value = s.copy(current=target,error=null,ask=null,action=null,attached=emptyList())
         if(left.private) history.delete(left) else summarize(left,Long.MAX_VALUE)
+        if(id==null && background?.isActive!=true) preload()
     }
     fun delete(id: Long) {
         val s=mutable.value
@@ -462,16 +486,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 // Le modèle est chargé d’abord : la fenêtre réellement ouverte fixe ce que Minot peut lui donner à lire.
                 engine.load(model,sees && prompt.files.any { it.kind==Kind.IMAGE })
                 mutable.update { it.copy(loading=false) }
-                val limit=withContext(Dispatchers.IO) { engine.contextTokens(model) }
-                val fast=engine.status.value.accelerator!=Accelerator.CPU && pace.smooth
-                val exact=engine.status.value.accelerator!=Accelerator.GPU || engine.precision(model)!=Precision.LOOSE
-                val rooms=roomsFor(limit,fast,exact)
-                val room=rooms.reading
                 val thread=mutable.value.current
+                val brief=brief(model,thread,oral,making,deep,agent,kit,pace)
+                val limit=brief.limit; val fast=brief.fast; val exact=brief.exact; val rooms=brief.rooms
+                val room=rooms.reading
                 val out=minOf(if(making) APP_TOKENS else pace.maxOutputTokens,if(making) limit/2 else limit/3,if(oral) 260 else Int.MAX_VALUE)
-                val thinking=if(options.think && !oral && !making && !deep && pace.smooth && withContext(Dispatchers.IO) { engine.thinks(model) }) minOf(1024,limit/4) else 0
-                val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
-                val system=systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary,tools=agent,connectors=if(making) emptyList() else kit)
+                val thinking=brief.thinking; val system=brief.system
                 val body=StringBuilder()
                 val whole=mutableSetOf<String>()
                 val images=mutableListOf<ByteArray>()

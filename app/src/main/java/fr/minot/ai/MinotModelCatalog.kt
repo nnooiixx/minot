@@ -2,6 +2,7 @@ package fr.minot.ai
 
 object MinotModelCatalog {
     const val WHISPER_REPO = "ggerganov/whisper.cpp"
+    const val FRENCH_WHISPER = "bofenghuang/whisper-large-v3-distil-fr-v0.2"
     private const val LITERT_AUTHOR = "litert-community"
 
     /** Petit modèle facultatif, sous licence Apache 2.0, qui compare le sens des textes. */
@@ -13,6 +14,28 @@ object MinotModelCatalog {
         format = "LiteRT-LM · CPU", source = "$LITERT_AUTHOR/embeddinggemma-2-text-270m-litert-lm",
         repoId = "$LITERT_AUTHOR/embeddinggemma-2-text-270m-litert-lm", recommendedRamBytes = 1_073_741_824L,
     )
+
+    private class Sheet(val billions: Double, val born: String, val fans: Long, val french: Boolean?)
+    /** Fiches des modèles d’origine, relevées fin 2026. Elles servent hors ligne : la synchronisation les remplace. */
+    private val sheets = mapOf(
+        "gemma-4-E2B-it-litert-lm" to Sheet(5.12, "2026-03-02", 2_211_000, null),
+        "gemma-4-E4B-it-litert-lm" to Sheet(8.00, "2026-03-02", 3_066_000, null),
+        "Qwen2.5-1.5B-Instruct" to Sheet(1.54, "2024-09-17", 3_029_000, false),
+        "Qwen3-0.6B" to Sheet(0.75, "2025-04-27", 9_385_000, null),
+        "DeepSeek-R1-Distill-Qwen-1.5B" to Sheet(1.78, "2025-01-20", 518_000, null),
+        "Phi-4-mini-instruct" to Sheet(3.84, "2025-02-19", 315_000, true),
+        "Qwen3.5-4B" to Sheet(4.66, "2026-02-27", 3_396_000, null),
+        "Qwen3.5-2B" to Sheet(2.27, "2026-02-28", 2_369_000, null),
+        "SmolLM3-3B" to Sheet(3.08, "2025-07-08", 181_000, true),
+        "LFM3-1.7B-LiteRT" to Sheet(1.73, "2026-10-23", 204_000, true),
+        "gemma-3-270m-it" to Sheet(0.27, "2025-08-14", 0, null),
+        "Gemma3-1B-IT" to Sheet(1.00, "2025-03-12", 0, null),
+    )
+    private fun described(model: AiModel): AiModel {
+        val repo = if (!model.long) model.repoId.substringAfter('/') else model.repoId.substringAfter('/').replace("-GGUF", "-litert-lm")
+        val sheet = sheets[repo]?.takeIf { model.role == ModelRole.CONVERSATION } ?: return model
+        return model.copy(billions = sheet.billions, born = HubSheet.time(sheet.born + "T00:00:00"), fans = sheet.fans, french = sheet.french)
+    }
 
     val seed: List<AiModel> = listOf(
         meaning,
@@ -65,6 +88,10 @@ object MinotModelCatalog {
             "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
             "TRÈS LOURD",
         ),
+        whisper(
+            "whisper-french-q5", "Whisper Français Q5", "whisper-large-v3-distil-fr-q5_0.bin", 537_819_875L, "785404fd5bd992de0363b7c242a6a6061d0674e4f58e3fbd6135d8faf912637e", "FRANÇAIS",
+        ).copy(url = "https://huggingface.co/$FRENCH_WHISPER/resolve/main/ggml-model-q5_0.bin", source = FRENCH_WHISPER, repoId = FRENCH_WHISPER,
+            description = "Whisper large v3 allégé et entraîné pour le français."),
         chat(
             "gemma-270m", "Gemma 3 270M", "gemma-3-270m-it", "gemma3-270m-it-q8.litertlm",
             304_005_120L, "757e9119fa5bd667a2774fb470ac4afcd3190a21c677f8e69a5d6bc908abdd63",
@@ -138,6 +165,8 @@ object MinotModelCatalog {
         long("gemma4-e2b-128k", "Gemma 4 E2B 128k", "gemma-4-E2B-it-GGUF", "gemma-4-E2B-it-Q4_0.gguf",
             2_841_481_184L, "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52", 7_000_000_000L),
         eyes("gemma4-e2b-128k", "Gemma 4 E2B", "gemma-4-E2B-it-GGUF", "mmproj-gemma-4-E2B-it-Q8_0.gguf", 557_368_096L, "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"),
+        boost("gemma4-e4b-128k", "Gemma 4 E4B", "gemma-4-E4B-it-GGUF", "mtp-gemma-4-E4B-it-Q4_0.gguf", 59_678_240L, "d19a11e4fd5019967d9296f77f4d3e139c8903909f70c3a9cf009c9af4b9b88d"),
+        boost("gemma4-e2b-128k", "Gemma 4 E2B", "gemma-4-E2B-it-GGUF", "mtp-gemma-4-E2B-it-Q4_0.gguf", 59_235_872L, "718d3a44057924d5840c65a0aeedf7929366adeeda92a2006955ccabaf645ef4"),
         chat(
             "phi4-mini", "Phi-4 Mini", "Phi-4-mini-instruct",
             "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
@@ -184,7 +213,7 @@ object MinotModelCatalog {
             463_011_840L, "b032a3052dcff6d1b7a45325f5198fb775b97c7e064d97552ddb95712758ab2b",
             "NPU", experimental = true, soc = "SM8850", gated = true,
         ),
-    )
+    ).map(::described)
 
     val conversationRepoIds: List<String> = seed
         .filter { it.role == ModelRole.CONVERSATION && !it.long }
@@ -222,6 +251,14 @@ object MinotModelCatalog {
     )
     /** Module de vision séparé de [model], s’il en a un. */
     fun eyesOf(model: AiModel): AiModel? = seed.firstOrNull { it.role == ModelRole.EYES && it.id == model.id + "-vue" }
+    /** Petit modèle qui accélère l’écriture de [model], s’il en a un. */
+    fun boostOf(model: AiModel): AiModel? = seed.firstOrNull { it.role == ModelRole.BOOST && it.id == model.id + "-elan" }
+    /** Fichiers qui accompagnent [model] : vision et accélération. */
+    fun helpersOf(model: AiModel): List<AiModel> = listOfNotNull(eyesOf(model), boostOf(model))
+    private fun boost(owner: String, name: String, repo: String, fileName: String, size: Long, sha256: String) = AiModel(
+        id = "$owner-elan", name = "$name · accélération", fileName = fileName, url = "https://huggingface.co/ggml-org/$repo/resolve/main/$fileName", sizeBytes = size, sha256 = sha256,
+        description = "Devine les mots suivants pour que $name 128k écrive plus vite.", role = ModelRole.BOOST, format = "GGUF", recommendedRamBytes = 7_000_000_000L, source = "ggml-org/$repo", repoId = "ggml-org/$repo",
+    )
     private fun eyes(owner: String, name: String, repo: String, fileName: String, size: Long, sha256: String) = AiModel(
         id = "$owner-vue", name = "$name · vision", fileName = fileName, url = "https://huggingface.co/ggml-org/$repo/resolve/main/$fileName", sizeBytes = size, sha256 = sha256,
         description = "Permet à $name 128k de lire les photos.", role = ModelRole.EYES, format = "GGUF", recommendedRamBytes = 7_000_000_000L, source = "ggml-org/$repo", repoId = "ggml-org/$repo",

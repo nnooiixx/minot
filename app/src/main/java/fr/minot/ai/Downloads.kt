@@ -40,7 +40,7 @@ class Downloads(private val app: MinotApplication, private val fetch: suspend (A
 
     fun start(model: AiModel) {
         begin(model, !unmetered())
-        MinotModelCatalog.eyesOf(model)?.takeUnless(app.modelManager::isDownloaded)?.let { begin(it, !unmetered()) }
+        MinotModelCatalog.helpersOf(model).filterNot(app.modelManager::isDownloaded).forEach { begin(it, !unmetered()) }
     }
 
     @Synchronized private fun begin(model: AiModel, mobile: Boolean) {
@@ -85,13 +85,20 @@ class Downloads(private val app: MinotApplication, private val fetch: suspend (A
         }
     }
 
-    fun pause(id: String) { for (one in listOf(id, "$id-vue")) { saved.edit { remove(one) }; jobs[one]?.cancel() } }
+    fun pause(id: String) { for (one in listOf(id, "$id-vue", "$id-elan")) { saved.edit { remove(one) }; jobs[one]?.cancel() } }
     fun pauseAll() = jobs.keys.forEach(::pause)
     fun forget(id: String) = mutable.update { it - id }
 
     /** Reprend ce qu’Android a interrompu. Une mise en pause volontaire reste en pause. */
     fun resume() {
         saved.all.forEach { (id, mobile) -> app.modelManager.models.firstOrNull { it.id == id }?.let { begin(it, mobile == true) } }
+    }
+
+    /** Ajoute l’accélération aux modèles 128k installés avant elle : 60 Mo, en Wi-Fi seulement. */
+    fun boost() {
+        if (!unmetered()) return
+        app.modelManager.models.filter { it.long && it.role == ModelRole.CONVERSATION && app.modelManager.isDownloaded(it) }
+            .mapNotNull(MinotModelCatalog::boostOf).filterNot(app.modelManager::isDownloaded).forEach { begin(it, false) }
     }
 
     private fun set(transfer: Transfer) = mutable.update { it + (transfer.model.id to transfer) }
