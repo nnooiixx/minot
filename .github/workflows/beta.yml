@@ -1,0 +1,138 @@
+name: Minot • Publier une bêta à chaque version
+# Une version = une bêta. Change distribution/version.txt et distribution/notes.md : le reste est automatique.
+# La version stable garde son propre circuit, signé avec la clé privée (docs/UPDATES.md).
+on:
+  push:
+    branches: [minot-web-050, claude/fervent-gates-chbyto]
+    paths: ["distribution/version.txt", ".github/workflows/beta.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency: minot-beta
+
+jobs:
+  build:
+    if: github.repository == 'nnooiixx/minot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      title: ${{ steps.version.outputs.title }}
+      apk: ${{ steps.version.outputs.apk }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Choisir le numéro de la bêta
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat distribution/version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -F "versionName = \"$version\"" app/build.gradle.kts
+          last=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version-beta." --jq '[.[].ref | capture("-beta\\.(?<n>[0-9]+)$").n | tonumber] | max // 0')
+          if [[ "$GITHUB_EVENT_NAME" == push && "$last" != 0 ]]; then
+            echo "La version $version a déjà une bêta : rien à publier." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          n=$((last + 1))
+          {
+            echo "tag=v$version-beta.$n"
+            echo "title=Minot $version bêta $n"
+            echo "apk=Minot-$version-beta.$n.apk"
+            echo "suffix=.test.v${version//./}b$n"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Préparer Android et Java 17
+        if: steps.version.outputs.tag
+        run: |
+          set -eu
+          for pkg in 'platforms;android-37.2' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.31.6'; do
+            dir="$ANDROID_HOME/${pkg%;*}/${pkg#*;}"
+            if [[ ! -f "$dir/package.xml" && ! -f "$dir/source.properties" ]]; then
+              echo "Installation de $pkg"
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$pkg"
+              test -d "$dir"
+            fi
+          done
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Compiler et tester
+        if: steps.version.outputs.tag
+        run: |
+          set -euo pipefail
+          bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:testDebugUnitTest :app:assembleRelease \
+            -Pminot.suffix="${{ steps.version.outputs.suffix }}" -Pminot.label="${{ steps.version.outputs.title }}"
+
+      - name: Signer avec une clé de test et vérifier
+        if: steps.version.outputs.tag
+        env:
+          APK: ${{ steps.version.outputs.apk }}
+          SUFFIX: ${{ steps.version.outputs.suffix }}
+          TITLE: ${{ steps.version.outputs.title }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          # Clé jetable : chaque bêta a son propre identifiant et ne remplace jamais une autre installation.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/beta.p12" -storetype PKCS12 -storepass android -alias beta \
+            -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Minot Beta"
+          mkdir dist
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/beta.p12" --ks-pass pass:android --ks-key-alias beta \
+            --out "dist/$APK" app/build/outputs/apk/release/app-release-unsigned.apk
+          "$tools/apksigner" verify --verbose "dist/$APK"
+          "$tools/zipalign" -c -P 16 4 "dist/$APK"
+          "$tools/aapt2" dump badging "dist/$APK" > "$RUNNER_TEMP/package.txt"
+          grep "^package: " "$RUNNER_TEMP/package.txt" | grep -F "name='fr.minot$SUFFIX'" | grep -F "versionName='$(cat distribution/version.txt)'"
+          grep -F "application-label:'$TITLE'" "$RUNNER_TEMP/package.txt"
+          if grep '^application-debuggable' "$RUNNER_TEMP/package.txt"; then exit 1; fi
+          unzip -Z1 "dist/$APK" > "$RUNNER_TEMP/files.txt"
+          for abi in arm64-v8a x86_64; do grep -Fx "lib/$abi/libminot_whisper.so" "$RUNNER_TEMP/files.txt"; done
+          {
+            echo "**Version de test.** Télécharge **$APK** et ouvre-le. « $TITLE » s’installe à côté des autres versions de Minot et ne reprend pas leurs données."
+            echo
+            cat distribution/notes.md
+            printf '\nSHA-256 : `%s`\n' "$(sha256sum "dist/$APK" | cut -d' ' -f1)"
+          } > dist/notes.md
+
+      - name: Transmettre l’APK
+        if: steps.version.outputs.tag
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minot-beta
+          path: dist/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  # Seule cette étape peut écrire dans le dépôt, et elle n’exécute aucun code du projet.
+  publish:
+    needs: build
+    if: needs.build.outputs.tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publier la préversion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          TITLE: ${{ needs.build.outputs.title }}
+          APK: ${{ needs.build.outputs.apk }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name minot-beta --dir dist
+          gh release create "$TAG" "dist/$APK" --target "$GITHUB_SHA" --prerelease --latest=false --title "$TITLE" --notes-file dist/notes.md
+          gh release view "$TAG" --json url,isPrerelease,assets --jq '.url, .isPrerelease, .assets[].name'

@@ -17,6 +17,9 @@ android {
         targetSdk = 37
         versionCode = 6
         versionName = "0.6.0"
+        // Les bêtas s’installent à côté de la version stable (.github/workflows/beta.yml).
+        providers.gradleProperty("minot.suffix").orNull?.takeIf { it.isNotBlank() }?.let { applicationIdSuffix = it }
+        manifestPlaceholders["label"] = providers.gradleProperty("minot.label").orNull?.takeIf { it.isNotBlank() } ?: "@string/app_name"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

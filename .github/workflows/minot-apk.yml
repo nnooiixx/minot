@@ -1,4 +1,4 @@
-name: Minot 0.6.0 - APK de test
+name: Minot - APK de test
 on:
   push:
     branches: [minot-web-050]
@@ -35,25 +35,19 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
 
-      - name: Isoler la version de test des installations existantes
-        run: |
-          sed -i '/^    buildTypes {$/a\        getByName("debug") { applicationIdSuffix = ".test.v060" }' app/build.gradle.kts
-          mkdir -p app/src/debug/res/values
-          echo '<resources><string name="app_name">Minot 0.6 Test</string></resources>' > app/src/debug/res/values/test_name.xml
-          grep -F 'applicationIdSuffix = ".test.v060"' app/build.gradle.kts
-
       - name: Compiler Minot
-        run: bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:assembleDebug
+        run: bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:assembleDebug -Pminot.suffix=.test.debug "-Pminot.label=Minot Test"
 
       - name: Vérifier la version, la signature et les bibliothèques natives
         run: |
-          apk=Minot-0.6.0-test.apk
+          version=$(cat distribution/version.txt)
+          apk=Minot-test.apk
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/minot-version.txt"
-          grep "^package: " "$RUNNER_TEMP/minot-version.txt" | grep -F "name='fr.minot.test.v060'" | grep -F "versionName='0.6.0'"
-          grep -F "application-label:'Minot 0.6 Test'" "$RUNNER_TEMP/minot-version.txt"
+          grep "^package: " "$RUNNER_TEMP/minot-version.txt" | grep -F "name='fr.minot.test.debug'" | grep -F "versionName='$version'"
+          grep -F "application-label:'Minot Test'" "$RUNNER_TEMP/minot-version.txt"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/minot-files.txt"
           for abi in arm64-v8a x86_64; do
             grep -Fx "lib/$abi/libminot_whisper.so" "$RUNNER_TEMP/minot-files.txt"
@@ -77,7 +71,7 @@ jobs:
       - name: Conserver uniquement l’APK pendant un jour
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Minot-0.6.0-test.apk
+          path: Minot-test.apk
           archive: false
           retention-days: 1
           if-no-files-found: error

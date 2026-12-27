@@ -49,6 +49,12 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 - [Android — Publish your app et installation depuis des sources inconnues](https://developer.android.com/studio/publish)
 - [Android — FileProvider](https://developer.android.com/training/secure-file-sharing/setup-sharing)
 
+## Bêtas automatiques
+
+Chaque changement de `distribution/version.txt`, sur `minot-web-050` ou sur la branche de développement, déclenche [`beta.yml`](../.github/workflows/beta.yml). Le workflow lance les tests, compile l’APK, le signe avec une clé jetable et publie la préversion `vX.Y.Z-beta.N` avec le contenu de `distribution/notes.md`. Une version qui possède déjà une bêta n’est pas republiée.
+
+Une bêta possède son propre identifiant : elle s’installe à côté de la version stable et des autres bêtas, sans partager leurs données. Elle n’est jamais proposée par la mise à jour intégrée.
+
 ## Publier une nouvelle version stable
 
 La branche `minot-web-050` sépare la compilation de la signature. La clé privée et son mot de passe restent en dehors du dépôt et des serveurs de compilation. Préserve deux sauvegardes sécurisées de la clé. Place le mot de passe dans un gestionnaire séparé. Le certificat public attendu est identifié par [son empreinte SHA-256](../distribution/certificate.sha256).
