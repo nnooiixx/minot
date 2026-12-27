@@ -40,7 +40,7 @@ fun AppUpdateDialog(
                 when (state.status) {
                     UpdateStatus.CHECKING -> "Recherche de mise à jour"
                     UpdateStatus.UP_TO_DATE -> "Minot est à jour"
-                    UpdateStatus.AVAILABLE -> "Nouvelle version disponible"
+                    UpdateStatus.AVAILABLE -> if (release?.beta == true) "Nouvelle bêta disponible" else "Nouvelle version disponible"
                     UpdateStatus.NO_RELEASE -> "Aucune version publiée"
                     UpdateStatus.ERROR -> "Vérification impossible"
                     UpdateStatus.DOWNLOADING -> "Téléchargement de la mise à jour"
@@ -53,7 +53,7 @@ fun AppUpdateDialog(
                 when (state.status) {
                     UpdateStatus.CHECKING -> Text("Recherche sur GitHub…")
                     UpdateStatus.UP_TO_DATE -> Text(
-                        "Version actuelle : ${state.currentVersion}\nGitHub : ${release?.tagName ?: "inconnue"}",
+                        "Version actuelle : ${state.currentVersion}\nGitHub : ${release?.tagName ?: "inconnue"}\n\nPour voir les versions de test, active « Proposer aussi les bêtas » dans les réglages.",
                     )
                     UpdateStatus.NO_RELEASE -> Text(
                         "Aucune version n’est encore publiée sur GitHub. Minot revérifiera automatiquement plus tard.",
@@ -69,6 +69,10 @@ fun AppUpdateDialog(
                                 "Version installée : ${state.currentVersion}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (release.beta) Text(
+                                "Cette bêta s’installe à côté de Minot, avec ses propres données. Pour retrouver tes discussions, crée une sauvegarde dans Mémoire, puis restaure-la dans la bêta.",
+                                style = MaterialTheme.typography.bodyMedium, color = colors.secondary,
                             )
                             if (release.notes.isNotBlank()) {
                                 Text(
@@ -119,7 +123,7 @@ fun AppUpdateDialog(
                 UpdateStatus.AVAILABLE -> Button(onClick = onConfirm) {
                     Text(
                         if (release?.asset?.sha256 != null) {
-                            "Mettre à jour"
+                            if (release.beta) "Installer la bêta" else "Mettre à jour"
                         } else {
                             "Ouvrir GitHub"
                         },

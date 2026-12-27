@@ -17,7 +17,11 @@ data class SemanticVersion(
             preRelease == other.preRelease -> 0
             preRelease == null -> 1
             other.preRelease == null -> -1
-            else -> preRelease.compareTo(other.preRelease)
+            // « beta.10 » vient après « beta.9 ».
+            else -> preRelease.split('.').zip(other.preRelease.split('.')).firstNotNullOfOrNull { (a, b) ->
+                val x = a.toIntOrNull(); val y = b.toIntOrNull()
+                (if (x != null && y != null) x.compareTo(y) else a.compareTo(b)).takeIf { it != 0 }
+            } ?: preRelease.length.compareTo(other.preRelease.length)
         }
     }
 }

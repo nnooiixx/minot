@@ -124,6 +124,8 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 installer.install(destination)
+                // Une bêta ne remplace pas cette version : inutile de la reproposer à chaque ouverture.
+                if (release.beta) preferences.edit { putString(KEY_DISMISSED_VERSION, release.tagName) }
                 mutableState.update {
                     it.copy(
                         status = UpdateStatus.AVAILABLE,
@@ -171,7 +173,7 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
             try {
-                val release = repository.latestRelease()
+                val release = repository.latestRelease((app as fr.minot.MinotApplication).settings.options.value.betas)
                 if (release == null) {
                     mutableState.update {
                         it.copy(

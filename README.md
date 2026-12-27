@@ -1,4 +1,4 @@
-# Minot 0.7 • Assistant Android local
+# Minot 0.8 • Assistant Android local
 
 Minot discute par écrit ou à voix haute, comprend des photos et des documents, et se souvient de ce que tu lui demandes. Les modèles s’exécutent sur le téléphone. Internet sert au téléchargement des modèles, aux mises à jour et aux recherches que tu autorises.
 
@@ -15,7 +15,8 @@ Télécharge l’APK de la [dernière version stable disponible sur GitHub](http
 5. **Agir** — « Mets un minuteur de 10 minutes », « Rappelle-moi demain à 9 h d’appeler Paul », « 15 % de 240 ». Minot demande ton accord avant d’agir et n’envoie jamais un message à ta place.
 6. **Consulter tes documents** — Ajoute-les dans **Menu → Documents**, puis active **Docs** dans le chat. Un modèle facultatif permet de chercher par le sens.
 7. **Sauvegarder** — **Mémoire → Créer une sauvegarde** produit un fichier chiffré à restaurer sur un autre téléphone.
-8. **Accélérer** — **Réglages → Performances → Lancer le test** compare les moteurs sur ton téléphone et retient le plus rapide.
+8. **Remplacer Gemini** — **Réglages → Assistant du téléphone** ouvre Minot avec le bouton latéral.
+9. **Accélérer** — **Réglages → Performances → Lancer le test** compare les moteurs sur ton téléphone et retient le plus rapide.
 
 ## Consulter le Web
 

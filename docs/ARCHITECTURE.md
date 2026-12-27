@@ -6,6 +6,7 @@
 
 - `LiteRtEngine` charge un seul modèle à la fois, sur un exécuteur dédié. La conversation native reste ouverte entre deux messages : seul le nouveau texte est lu. Elle est reconstruite après une interruption, un nouvel essai ou un changement de discussion. Le modèle est déchargé après dix minutes d’inactivité ou à la demande d’Android.
 - `Accelerator` choisit GPU puis CPU. Un paquet NPU n’est exécuté que sur la puce indiquée dans son nom. Une marque écrite avant chaque démarrage GPU ou NPU permet d’écarter le moteur si un pilote a arrêté le processus.
+- `pick` choisit entre les modèles installés quand le choix automatique est actif. Dans une discussion, Minot peut passer à un plus grand modèle mais ne redescend qu’à la discussion suivante ou si le téléphone chauffe.
 - `DeviceCare` réduit les fils d’exécution et la longueur des réponses selon la température, la batterie et l’économie d’énergie. Au-delà du seuil critique, Minot fait une pause.
 - `WhisperEngine` garde Whisper chargé pendant cinq minutes. Le son reste en mémoire et n’est jamais écrit sur le disque.
 
@@ -43,6 +44,10 @@ Les photos sont réduites et réencodées sans métadonnées. Le texte est lu pa
 Une détection locale repère les questions qui semblent demander une information récente. Selon le réglage, Minot demande l’accord, cherche automatiquement ou reste hors ligne. Seuls les termes de recherche partent vers les moteurs, dans cet ordre : Brave si une clé est fournie, DuckDuckGo HTML, DuckDuckGo Lite, puis Wikipédia. Un moteur qui refuse est laissé au repos dix minutes. Minot n’essaie pas de contourner une vérification humaine.
 
 OkHttp vérifie le protocole, le port, les adresses DNS publiques et chaque redirection. Le lecteur n’envoie ni cookies ni historique et n’exécute pas JavaScript. Les icônes viennent directement des sites lus. Les pages et documents sont signalés au modèle comme des données non fiables. Les sources affichées proviennent du lecteur, jamais du texte généré.
+
+## Assistant du téléphone (`assistant/`)
+
+Trois services sont exigés par Android. `MinotAssistant` et `MinotSessions` sont réservés au système par `BIND_VOICE_INTERACTION`. La session ouvre la conversation vocale par l’alias non exporté et ne lit pas l’écran. `MinotRecognition` fournit une dictée locale avec Whisper.
 
 ## Entrées Android
 

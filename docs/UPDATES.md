@@ -40,7 +40,7 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 - L’API publique GitHub est appelée sans jeton et peut appliquer des limites de débit. Les erreurs automatiques restent discrètes ; une vérification manuelle affiche le problème.
 - Seules des requêtes HTTPS vers GitHub et le téléchargement choisi sont effectués. Aucun jeton ni contenu de discussion n’est envoyé.
 - Le `FileProvider` n’expose que les APK du dossier de mise à jour. Les modèles et les discussions restent privés.
-- Les versions de test marquées comme préversions sur GitHub sont exclues du canal stable. La première installation du canal stable se fait depuis [GitHub Releases](https://github.com/nnooiixx/minot/releases).
+- Les préversions sont exclues du canal stable, sauf si le réglage **Proposer aussi les bêtas** est actif. La première installation du canal stable se fait depuis [GitHub Releases](https://github.com/nnooiixx/minot/releases).
 
 ## Sources
 
@@ -53,7 +53,7 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 
 Chaque changement de `distribution/version.txt`, sur `minot-web-050` ou sur la branche de développement, déclenche [`beta.yml`](../.github/workflows/beta.yml). Le workflow lance les tests, compile l’APK, le signe avec une clé jetable et publie la préversion `vX.Y.Z-beta.N` avec le contenu de `distribution/notes.md`. Une version qui possède déjà une bêta n’est pas republiée.
 
-Une bêta possède son propre identifiant : elle s’installe à côté de la version stable et des autres bêtas, sans partager leurs données. Elle n’est jamais proposée par la mise à jour intégrée.
+Une bêta possède son propre identifiant : elle s’installe à côté de la version stable et des autres bêtas, sans partager leurs données. À partir de la version 0.8, le réglage **Proposer aussi les bêtas** les ajoute à la mise à jour intégrée. Il est actif par défaut dans les bêtas et inactif dans la version stable. Minot lit alors `releases?per_page=30` et retient la version la plus haute ; à numéro égal, la stable l’emporte. Une version antérieure à la 0.8 ne voit que les versions stables.
 
 ## Publier une nouvelle version stable
 

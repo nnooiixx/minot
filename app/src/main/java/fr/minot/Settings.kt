@@ -24,6 +24,10 @@ data class Options(
     val shelf: Boolean = false,
     /** Proposer minuteurs, rappels, agenda et brouillons. */
     val actions: Boolean = true,
+    /** Laisser Minot choisir parmi les modèles installés. */
+    val auto: Boolean = false,
+    /** Proposer aussi les versions de test. */
+    val betas: Boolean = BuildConfig.APPLICATION_ID.contains(".test"),
 )
 
 class Settings(context: Context) {
@@ -32,7 +36,7 @@ class Settings(context: Context) {
         Options(getInt("mode", 0), getBoolean("motion", true), getBoolean("haptics", true),
             WebMode.entries.getOrElse(getInt("web", 1)) { WebMode.ASK },
             getBoolean("memory", true), getBoolean("summaries", true), getBoolean("preload", true), getBoolean("barge", true),
-            getString("voice", null), getFloat("rate", 1f), getBoolean("shelf", false), getBoolean("actions", true))
+            getString("voice", null), getFloat("rate", 1f), getBoolean("shelf", false), getBoolean("actions", true), getBoolean("auto", false), getBoolean("betas", BuildConfig.APPLICATION_ID.contains(".test")))
     })
     val options = mutable.asStateFlow()
 
@@ -42,7 +46,7 @@ class Settings(context: Context) {
         preferences.edit {
             putInt("mode", next.theme); putBoolean("motion", next.motion); putBoolean("haptics", next.haptics); putInt("web", next.web.ordinal)
             putBoolean("memory", next.memory); putBoolean("summaries", next.summaries); putBoolean("preload", next.preload)
-            putBoolean("barge", next.bargeIn); putString("voice", next.voice); putFloat("rate", next.rate); putBoolean("shelf", next.shelf); putBoolean("actions", next.actions)
+            putBoolean("barge", next.bargeIn); putString("voice", next.voice); putFloat("rate", next.rate); putBoolean("shelf", next.shelf); putBoolean("actions", next.actions); putBoolean("auto", next.auto); putBoolean("betas", next.betas)
         }
     }
 }

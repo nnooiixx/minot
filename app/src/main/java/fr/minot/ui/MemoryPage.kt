@@ -2,6 +2,7 @@ package fr.minot.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -9,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.minot.MinotApplication
@@ -63,11 +65,11 @@ fun MemoryPage(app: MinotApplication, threads: Int, busy: Boolean, forgetAll: ()
 @Composable
 internal fun Toggle(label: String, detail: String?, on: Boolean, change: (Boolean) -> Unit) {
     val touch = rememberTouch()
-    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { touch.tick(); change(it) }.heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = fonts.titleMedium)
             if (detail != null) Text(detail, style = fonts.bodySmall, color = colors.onSurfaceVariant)
         }
-        Switch(checked = on, onCheckedChange = { touch.tick(); change(it) })
+        Switch(checked = on, onCheckedChange = null)
     }
 }

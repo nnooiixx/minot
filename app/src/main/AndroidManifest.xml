@@ -88,6 +88,36 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Assistant du téléphone. Les permissions BIND_* réservent ces services à Android. -->
+        <service
+            android:name=".assistant.MinotAssistant"
+            android:exported="true"
+            android:label="${label}"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/assistant" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".assistant.MinotSessions"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".assistant.MinotRecognition"
+            android:exported="true"
+            android:label="${label}">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/recognition" />
+        </service>
+
         <receiver
             android:name=".actions.ReminderReceiver"
             android:exported="false">

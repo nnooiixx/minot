@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.minot.ai.AiModel
 import fr.minot.ai.ModelRole
+import androidx.compose.ui.platform.LocalContext
 import fr.minot.ui.theme.*
 
 internal fun AiModel.picture() = when {
@@ -69,6 +70,10 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
         }
         Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Choices(listOf("Chat","Dictée","Installés","Vision"),tab){query="";switch(it)}
+            val settings=(LocalContext.current.applicationContext as fr.minot.MinotApplication).settings
+            val options by settings.options.collectAsStateWithLifecycle()
+            if(tab!=1 && (options.auto || items.count { it.downloaded && it.model.role==ModelRole.CONVERSATION }>1))
+                Toggle("Choix automatique","Le petit modèle répond vite, le grand prend les demandes complexes, un modèle Vision lit les photos",options.auto) { on -> settings.update { it.copy(auto=on) } }
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
                 .border(1.dp,colors.outlineVariant,MaterialTheme.shapes.medium)
                 .heightIn(min=50.dp).padding(start=16.dp,end=4.dp), verticalAlignment=Alignment.CenterVertically) {

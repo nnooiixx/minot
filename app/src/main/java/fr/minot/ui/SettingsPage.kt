@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.minot.BuildConfig
 import fr.minot.MinotApplication
 import fr.minot.WebMode
+import fr.minot.assistant.*
 import fr.minot.memory.Secrets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
     val options by app.settings.options.collectAsStateWithLifecycle()
     val voices by call.voices.collectAsStateWithLifecycle()
     var key by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var explaining by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(Unit) { call.loadVoices() }
@@ -51,6 +53,9 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
             Text("Vitesse", style = fonts.titleMedium)
             Slider(options.rate, { value -> app.settings.update { it.copy(rate = value) } }, valueRange = .7f..1.5f, steps = 7, onValueChangeFinished = { call.preview(options.voice, options.rate) })
             Toggle("Interrompre en parlant", "À désactiver si Minot s’interrompt lui-même", options.bargeIn) { on -> app.settings.update { it.copy(bargeIn = on) } }
+            var chosen by remember { mutableStateOf(isAssistant(context)) }
+            androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { chosen = isAssistant(context); onPauseOrDispose {} }
+            OptionRow(Glyph.MIC, "Assistant du téléphone", if (chosen) "Minot s’ouvre avec le bouton latéral" else "Ouvrir Minot avec le bouton latéral") { if (!chosen) explaining = true else openAssistantSettings(context) }
             HorizontalDivider(color = colors.outlineVariant)
             Caption("Recherche Web")
             Choices(WebMode.entries.map { it.label }, options.web.ordinal) { index -> app.settings.update { it.copy(web = WebMode.entries[index]) } }
@@ -68,6 +73,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
             OptionRow(Glyph.LOCK, "Jeton Hugging Face", "Pour les modèles sous licence, comme Gemma 3") { key = Secrets.HUGGING_FACE to "Jeton Hugging Face" }
             go.unload?.let { OptionRow(Glyph.PAUSE, "Libérer la mémoire", "Décharger le modèle actif", it) }
             OptionRow(Glyph.REFRESH, "Vérifier les mises à jour", "Minot " + BuildConfig.VERSION_NAME, go.update)
+            Toggle("Proposer aussi les bêtas", "Versions de test, installées à côté de celle-ci", options.betas) { on -> app.settings.update { it.copy(betas = on) } }
             HorizontalDivider(color = colors.outlineVariant)
             Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pixel(Sprite.TREE, Modifier.size(36.dp))
@@ -79,6 +85,10 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
         }
     }
     key?.let { (name, label) -> SecretDialog(app, name, label) { key = null } }
+    if (explaining) AlertDialog(onDismissRequest = { explaining = false }, containerColor = colors.surface, title = { Text("Minot à la place de Gemini", style = fonts.headlineSmall) }, text = {
+        Text("1. Touche « Application d’assistance numérique », puis choisis Minot.\n2. Sur un Samsung, vérifie aussi Réglages → Fonctions avancées → Bouton latéral → Appui long → Assistant numérique.\n\n" +
+            "Un appui long ouvre alors la conversation vocale. Minot ne lit pas ton écran. Il devient aussi le service de dictée d’Android, en local. Tu peux revenir en arrière au même endroit.", style = fonts.bodyMedium)
+    }, confirmButton = { TextButton(onClick = { explaining = false; openAssistantSettings(context) }) { Text("Ouvrir les réglages") } }, dismissButton = { TextButton(onClick = { explaining = false }) { Text("Plus tard") } })
     if (choosing) AlertDialog(onDismissRequest = { choosing = false }, containerColor = colors.surface, title = { Text("Voix de Minot", style = fonts.headlineSmall) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {

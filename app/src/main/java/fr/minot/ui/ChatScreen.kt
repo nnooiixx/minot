@@ -93,7 +93,8 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
     val empty=state.current.messages.isEmpty() && state.ask==null && state.action==null
     val downloading=selected?.downloading==true
     val installed=selected?.downloaded==true
-    val fullName=selected?.model?.name ?: "Modèles"
+    val fullName=if(options.auto) "Auto"+(state.loaded?.let { id -> app.modelManager.models.firstOrNull { it.id==id } }?.let { " · "+it.name } ?: "") else selected?.model?.name ?: "Modèles"
+    val sees=selected?.model?.vision==true || options.auto && app.modelManager.models.any { it.vision && app.modelManager.isDownloaded(it) }
     val private=state.current.private
     val ready=draft.isNotBlank() || state.attached.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
@@ -173,7 +174,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
             } else {
                 if(online)WebHint(draft)
                 if(state.attached.isNotEmpty() || state.reading>0) PendingFiles(state,chat::detach)
-                if(state.attached.any { it.kind==Kind.IMAGE } && installed && !selected!!.model.vision)
+                if(state.attached.any { it.kind==Kind.IMAGE } && installed && !sees)
                     Row(Modifier.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text("Ce modèle lit seulement le texte des images.",Modifier.weight(1f),style=fonts.bodySmall,color=colors.onSurfaceVariant)
                         TextButton(onClick=go.vision) { Text("Modèles Vision",style=fonts.bodySmall) }

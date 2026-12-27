@@ -79,9 +79,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         preload()
     }
 
+    private val memory by lazy { android.app.ActivityManager.MemoryInfo().also { app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }.totalMem }
+    /** Modèle préféré, ou le mieux adapté à la demande si le choix automatique est actif. */
+    private fun choose(text:String, files:List<Attachment>, opening:Boolean):AiModel {
+        if(!app.settings.options.value.auto) return manager.llm
+        return pick(manager.models.filter(manager::isDownloaded),manager.llm,mutable.value.loaded,text,files.any { it.kind==Kind.IMAGE },files.any { it.kind==Kind.DOCUMENT },
+            opening,app.care.pace.smooth,memory)
+    }
+    private val live get()=manager.models.firstOrNull { it.id==mutable.value.loaded } ?: manager.llm
+
     /** Charge le modèle choisi avant le premier message, si la batterie et la température le permettent. */
     fun preload() {
-        val model=manager.llm
+        val model=choose("",emptyList(),mutable.value.current.messages.isEmpty())
         if(!app.settings.options.value.preload || !app.care.pace.background || !manager.isDownloaded(model) || mutable.value.busy || mutable.value.loaded==model.id) return
         background?.cancel()
         background=scope.launch { delay(600); try { engine.load(model) } catch(e:CancellationException) { throw e } catch(_:Exception) {} }
@@ -214,8 +223,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val previous = mutable.value
         val files = if(retry) emptyList() else previous.attached
         val input = text.trim().ifEmpty { if(files.isEmpty()) "" else if(files.any { it.kind==Kind.IMAGE }) "Décris cette image." else "Résume ce document." }
-        val model = manager.llm
         val cached=if(retry) previous.current.messages.lastOrNull { it.fromUser && it.text==input } else null
+        val model = choose(input,cached?.files ?: files,previous.current.messages.size<=(if(retry) 2 else 0))
         val available=manager.isDownloaded(model)
         val options=app.settings.options.value
         if (input.isEmpty() || previous.busy || previous.reading>0) return false
@@ -359,7 +368,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun summarize(thread:ThreadData, upTo:Long) {
         val s=mutable.value
         if(thread.private || !app.settings.options.value.summaries || !app.care.pace.background || s.loaded==null || (upTo==Long.MAX_VALUE && thread.messages.size<8)) return
-        val limit=engine.contextTokens(manager.llm)
+        val limit=engine.contextTokens(live)
         val (prompt,last)=summaryPrompt(thread,upTo,limit/2) ?: return
         background?.cancel()
         background=scope.launch {

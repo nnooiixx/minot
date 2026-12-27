@@ -21,14 +21,23 @@ data class AppRelease(
     val notes: String,
     val htmlUrl: String,
     val asset: UpdateAsset?,
+    /** Version de test : elle s’installe à côté, avec ses propres données. */
+    val beta: Boolean = false,
 )
 
 class AppUpdateRepository(
     private val repository: String = "nnooiixx/minot",
     private val apiBaseUrl: String = "https://api.github.com",
 ) {
-    suspend fun latestRelease(): AppRelease? = withContext(Dispatchers.IO) {
-        val connection = URL("$apiBaseUrl/repos/$repository/releases/latest").openConnection() as HttpURLConnection
+    /** [betas] cherche aussi parmi les préversions. À numéro égal, la version stable l’emporte. */
+    suspend fun latestRelease(betas: Boolean = false): AppRelease? =
+        if (betas) fetch("releases?per_page=30")?.let { newest(JSONArray(it)) } else fetch("releases/latest")?.let { parseRelease(JSONObject(it)) }
+
+    internal fun newest(list: JSONArray): AppRelease? = (0 until list.length()).map { list.getJSONObject(it) }.filterNot { it.optBoolean("draft") }
+        .map(::parseRelease).filter { it.asset != null }.mapNotNull { release -> VersionComparator.parse(release.tagName)?.let { it to release } }.maxByOrNull { it.first }?.second
+
+    private suspend fun fetch(path: String): String? = withContext(Dispatchers.IO) {
+        val connection = URL("$apiBaseUrl/repos/$repository/$path").openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 15_000
         connection.readTimeout = 20_000
@@ -39,7 +48,7 @@ class AppUpdateRepository(
         try {
             when (val status = connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_FOUND -> null
-                in 200..299 -> parseRelease(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
+                in 200..299 -> connection.inputStream.bufferedReader().use { it.readText() }
                 else -> throw IOException("GitHub a répondu HTTP $status")
             }
         } finally {
@@ -75,6 +84,7 @@ class AppUpdateRepository(
                 "https://github.com/$repository/releases/tag/$tagName"
             },
             asset = asset,
+            beta = root.optBoolean("prerelease"),
         )
     }
 

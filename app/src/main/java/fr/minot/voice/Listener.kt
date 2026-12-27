@@ -73,6 +73,9 @@ class Listener(
         return speech.toArray().also { reset() }
     }
 
+    /** Termine la phrase en cours sans attendre le silence. */
+    fun flush(): FloatArray? = if (talking) speech.toArray().also { reset() } else null
+
     fun reset() {
         talking = false
         loud = 0

@@ -112,6 +112,26 @@ class ScreensTest {
         rule.onNodeWithText("Mémoire").performClick()
         rule.onNodeWithText("Appeler Paul").performScrollTo(); shot("rappels")
     }
+    @Test fun comfortSettings() {
+        app.install("gemma4-e2b")
+        rule.setContent { MinotApp() }
+        rule.onNodeWithText("Gemma 4 E2B").performClick()
+        rule.onNodeWithText("Choix automatique").performClick(); shot("modeles-auto")
+        assertTrue(app.settings.options.value.auto)
+        rule.onNodeWithContentDescription("Retour").performClick()
+        rule.onNodeWithText("Auto").assertExists()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Réglages").performClick()
+        rule.onNodeWithText("Proposer aussi les bêtas").performScrollTo().performClick(); shot("reglages-betas")
+        assertTrue(app.settings.options.value.betas)
+        rule.onNodeWithText("Assistant du téléphone").performScrollTo().performClick()
+        wait("Minot à la place de Gemini"); shot("assistant")
+    }
+    @Test fun betaDialog() {
+        val beta = fr.minot.update.AppRelease("v0.8.1-beta.1", "Minot 0.8.1 bêta 1", "Quelques corrections.", "https://github.com/", fr.minot.update.UpdateAsset("Minot-0.8.1-beta.1.apk", "https://github.com/x", 62_000_000, "a"), true)
+        rule.setContent { Frame { AppUpdateDialog(AppUpdateUiState(UpdateStatus.AVAILABLE, "0.8.0", beta, showDialog = true), {}, {}, {}, {}) } }
+        rule.onNodeWithText("Installer la bêta").assertIsDisplayed(); shot("mise-a-jour-beta")
+    }
     @Test fun privateShortcut() {
         var incoming by androidx.compose.runtime.mutableStateOf<Incoming?>(Incoming.Shortcut(Quick.PRIVATE))
         rule.setContent { MinotApp(incoming) { incoming = null } }
