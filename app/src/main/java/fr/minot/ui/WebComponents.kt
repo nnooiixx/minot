@@ -45,6 +45,9 @@ internal fun Thought(text:String) {
 internal fun WebSwitch(on:Boolean, enabled:Boolean, change:(Boolean)->Unit) = Chip(Glyph.GLOBE,"Web",on,enabled,change=change)
 
 @Composable
+internal fun QuestSwitch(on:Boolean, enabled:Boolean, change:(Boolean)->Unit) = Chip(Glyph.SEARCH,"Enquête",on,enabled,"Recherche approfondie",change)
+
+@Composable
 internal fun WebHint(draft:String) {
     val hint=remember(draft) {
         if(draft.isBlank()) "Pour cet envoi · Recherche sur le Web ou lecture d’un lien HTTPS"
@@ -96,7 +99,7 @@ private fun frenchDate(date:String):String = runCatching {
 }.getOrDefault(date)
 
 @Composable
-private fun SiteIcon(source:Source) {
+internal fun SiteIcon(source:Source) {
     val image=remember(source.icon) {
         source.icon?.let { runCatching {
             val bytes=android.util.Base64.decode(it,android.util.Base64.DEFAULT)
@@ -112,54 +115,41 @@ private fun SiteIcon(source:Source) {
     }
 }
 
-/** [focus] ouvre la source dont le numéro vient d’être touché dans la réponse. */
+/** Sous la demande, tant qu’aucune page n’a été lue : l’explication et le navigateur en secours. */
 @Composable
-internal fun WebSources(message:ChatMessage, focus:Int=0, compare:(()->Unit)?=null) {
+internal fun WebNote(message:ChatMessage) {
     val context=LocalContext.current
-    val touch=rememberTouch()
-    val sources=message.sources
-    val browser=remember(message.text,sources.isEmpty()) {
-        if(sources.isNotEmpty()) null else when(val route=plan(message.text)) {
+    val browser=remember(message.text) {
+        when(val route=plan(message.text)) {
             is WebPlan.Search -> "Chercher dans le navigateur" to searchPage(searchTerms(route.query),true).toString()
             is WebPlan.Pages -> "Ouvrir dans le navigateur" to route.urls.first().toString()
             is WebPlan.Invalid -> null
         }
     }
-    var expanded by remember(message.id) { mutableIntStateOf(-1) }
-    LaunchedEffect(focus) { if(focus>0) expanded=(focus-1)%100 }
-    Column(Modifier.fillMaxWidth().padding(top=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Mark(Glyph.GLOBE,colors.primary,17.dp)
-            Text(when(sources.size) {
-                0 -> "Web"
-                1 -> "1 page lue"
-                else -> sources.size.toString()+" pages lues"
-            },Modifier.weight(1f),style=fonts.titleSmall)
-            if(sources.size>1 && compare!=null) TextButton(onClick={touch.tick();compare()}) { Text("Comparer") }
+    Column(Modifier.fillMaxWidth().padding(top=10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(message.notice ?: "Aucune page n’a été lue.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+        if(browser!=null)TextButton(onClick={openPage(context,browser.second)},contentPadding=PaddingValues(0.dp)) { Text(browser.first,style=fonts.bodySmall) }
+    }
+}
+
+@Composable
+internal fun SourceCard(index:Int, source:Source, open:Boolean, toggle:()->Unit) {
+    val context=LocalContext.current
+    val touch=rememberTouch()
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)
+        .border(1.dp,if(open) Leaf else colors.outlineVariant,MaterialTheme.shapes.medium)
+        .clickable(onClickLabel=if(open)"Masquer l’extrait" else "Lire l’extrait") { touch.tick();toggle() }
+        .padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text((index+1).toString(),Modifier.clip(MaterialTheme.shapes.extraSmall).background(colors.primaryContainer).padding(horizontal=7.dp,vertical=1.dp),color=colors.primary,style=fonts.titleSmall)
+            SiteIcon(source)
+            Text(source.host,Modifier.weight(1f),style=fonts.bodySmall,color=colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            source.date?.let { Text(frenchDate(it),style=fonts.bodySmall,color=colors.onSurfaceVariant) }
         }
-        message.notice?.let {
-            Text(it,style=fonts.bodyMedium,color=colors.onSurfaceVariant)
-        }
-        if(browser!=null)TextButton(onClick={openPage(context,browser.second)}) { Text(browser.first) }
-        sources.forEachIndexed { index,source ->
-            val open=expanded==index
-            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)
-                .border(1.dp,if(open) colors.primary else colors.outlineVariant,MaterialTheme.shapes.medium)
-                .clickable(onClickLabel=if(open)"Masquer l’extrait" else "Lire l’extrait") { touch.tick(); expanded=if(open) -1 else index }
-                .padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
-                    SiteIcon(source)
-                    Text(source.host,Modifier.weight(1f),style=fonts.bodySmall,color=colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Text(source.date?.let(::frenchDate) ?: "Sans date",style=fonts.bodySmall,color=colors.onSurfaceVariant)
-                    Text((index+1).toString(),Modifier.clip(MaterialTheme.shapes.extraSmall).background(colors.primaryContainer).padding(horizontal=7.dp,vertical=1.dp),
-                        color=colors.primary,style=fonts.titleSmall)
-                }
-                Text(source.title,style=fonts.titleSmall,maxLines=if(open) 6 else 2,overflow=TextOverflow.Ellipsis)
-                if(open) {
-                    SelectionContainer { Text(source.excerpt,style=fonts.bodyMedium,color=colors.onSurface) }
-                    TextButton(onClick={openPage(context,source.url)},contentPadding=PaddingValues(0.dp)) { Text("Ouvrir la page") }
-                }
-            }
+        Text(source.title,style=fonts.titleSmall,maxLines=if(open) 6 else 2,overflow=TextOverflow.Ellipsis)
+        if(open) {
+            SelectionContainer { Text(source.excerpt,style=fonts.bodyMedium,color=colors.onSurface) }
+            TextButton(onClick={openPage(context,source.url)},contentPadding=PaddingValues(0.dp)) { Text("Ouvrir la page") }
         }
     }
 }

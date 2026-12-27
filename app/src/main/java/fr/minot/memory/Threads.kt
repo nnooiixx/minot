@@ -19,6 +19,10 @@ data class ChatMessage(
     val memo: String? = null,
     /** Raisonnement écrit avant la réponse, s’il a été demandé. */
     val thought: String? = null,
+    /** Prévisions affichées sous forme de carte, voir web/Weather.kt. */
+    val card: String? = null,
+    /** Demande traitée par une recherche approfondie. */
+    val quest: Boolean = false,
 )
 
 data class ThreadData(
@@ -28,16 +32,19 @@ data class ThreadData(
     /** Dernier message couvert par le résumé. */
     val summarized: Long = 0L,
     val updated: Long = 0L,
+    /** Nom choisi par l’utilisateur. */
+    val name: String = "",
+    val pinned: Boolean = false,
 ) {
-    val title get() = messages.firstOrNull()?.text?.trim()?.replace('\n', ' ')?.take(72).orEmpty()
+    val title get() = name.ifBlank { null } ?: messages.firstOrNull()?.text?.trim()?.replace('\n', ' ')?.take(72).orEmpty()
 }
 
 internal fun ThreadData.toJson(): String = JSONObject()
-    .put("v", 1).put("id", id).put("summary", summary).put("summarized", summarized).put("updated", updated)
+    .put("v", 1).put("id", id).put("summary", summary).put("summarized", summarized).put("updated", updated).put("name", name).put("pinned", pinned)
     .put("messages", JSONArray().apply {
         messages.forEach { m ->
             put(JSONObject().put("id", m.id).put("text", m.text).put("user", m.fromUser).put("web", m.web)
-                .put("notice", m.notice).put("memo", m.memo).put("thought", m.thought)
+                .put("notice", m.notice).put("memo", m.memo).put("thought", m.thought).put("card", m.card).put("quest", m.quest)
                 .put("sources", JSONArray().apply { m.sources.forEach { s ->
                     put(JSONObject().put("title", s.title).put("url", s.url).put("excerpt", s.excerpt).put("date", s.date).put("icon", s.icon))
                 } })
@@ -53,7 +60,7 @@ private fun JSONObject.textOrNull(key: String) = if (isNull(key)) null else optS
 internal fun threadFromJson(raw: String): ThreadData {
     val root = JSONObject(raw)
     return ThreadData(
-        id = root.getLong("id"), summary = root.optString("summary"), summarized = root.optLong("summarized"), updated = root.optLong("updated"),
+        id = root.getLong("id"), summary = root.optString("summary"), summarized = root.optLong("summarized"), updated = root.optLong("updated"), name = root.optString("name"), pinned = root.optBoolean("pinned"),
         messages = root.getJSONArray("messages").objects().map { m ->
             ChatMessage(m.getLong("id"), m.getString("text"), m.getBoolean("user"), m.optBoolean("web"),
                 m.optJSONArray("sources").objects().map { Source(it.getString("title"), it.getString("url"), it.getString("excerpt"), it.textOrNull("date"), it.textOrNull("icon")) },
@@ -61,7 +68,7 @@ internal fun threadFromJson(raw: String): ThreadData {
                 m.optJSONArray("files").objects().mapNotNull { f ->
                     Kind.entries.firstOrNull { it.name == f.optString("kind") }?.let { Attachment(it, f.getString("key"), f.getString("name"), f.optInt("pages"), f.optString("text")) }
                 },
-                m.textOrNull("memo"), m.textOrNull("thought"))
+                m.textOrNull("memo"), m.textOrNull("thought"), m.textOrNull("card"), m.optBoolean("quest"))
         },
     )
 }
@@ -74,7 +81,7 @@ internal fun search(threads: List<ThreadData>, query: String): List<Hit> {
     if (terms.isEmpty()) return emptyList()
     return threads.mapNotNull { thread ->
         val texts = thread.messages.map { it.id to (it.text + " " + it.files.joinToString(" ") { f -> f.name }) }
-        val whole = (texts.joinToString(" ") { it.second } + " " + thread.summary).fold()
+        val whole = (thread.name + " " + texts.joinToString(" ") { it.second } + " " + thread.summary).fold()
         if (terms.any { it !in whole }) return@mapNotNull null
         val best = texts.maxByOrNull { (_, text) -> text.fold().let { t -> terms.count { it in t } } } ?: return@mapNotNull null
         Hit(thread, best.first, snippet(best.second, terms))

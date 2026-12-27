@@ -15,6 +15,8 @@ import fr.minot.web.plan
 
 sealed interface Incoming {
     data class Link(val url: String) : Incoming
+    /** Texte sélectionné ou partagé : il remplit le brouillon, sans jamais partir seul. */
+    data class Text(val text: String) : Incoming
     data class Files(val uris: List<Uri>) : Incoming
     data class Shortcut(val kind: Quick) : Incoming
 }
@@ -38,13 +40,16 @@ internal fun read(intent: Intent): Incoming? {
     return when (intent.action) {
         Intent.ACTION_SEND -> if (type == "text/plain" && !intent.hasExtra(Intent.EXTRA_STREAM)) {
             // Ignore the sending app's commentary. Only prepare an editable link, never a request.
-            runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull()?.takeIf { it.length <= 4096 }
-                ?.let { (plan(it) as? WebPlan.Pages)?.urls?.firstOrNull()?.toString() }?.let { Incoming.Link(it) }
+            runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull()?.let { text ->
+                text.takeIf { it.length <= 4096 }?.let { (plan(it) as? WebPlan.Pages)?.urls?.firstOrNull()?.toString() }?.let { Incoming.Link(it) } ?: passage(text)
+            }
         } else runCatching { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull()?.let { files(listOf(it)) }
+        Intent.ACTION_PROCESS_TEXT -> passage(runCatching { intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString() }.getOrNull())
         Intent.ACTION_SEND_MULTIPLE -> runCatching { IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull()?.let { files(it) }
         else -> null
     }
 }
+private fun passage(text: String?): Incoming? = text?.trim()?.take(12_000)?.takeIf { it.isNotEmpty() }?.let { Incoming.Text(it) }
 /** Refuse les adresses internes : une application ne doit pas faire lire à Minot ses propres fichiers. */
 private fun files(uris: List<Uri>): Incoming? = uris.filter { it.scheme == "content" && it.authority?.startsWith(BuildConfig.APPLICATION_ID) != true }
     .take(3).takeIf { it.isNotEmpty() }?.let { Incoming.Files(it) }

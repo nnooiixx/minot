@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
+import fr.minot.live.Live
 import fr.minot.ui.MinotApp
 
 class MainActivity : ComponentActivity() {
@@ -18,6 +19,9 @@ class MainActivity : ComponentActivity() {
         (application as MinotApplication).wake()
         setContent { MinotApp(incoming,::smooth) { incoming=null } }
     }
+
+    override fun onStart() { super.onStart(); Live.visible=true; Live.seen(this) }
+    override fun onStop() { Live.visible=false; super.onStop() }
 
     override fun onNewIntent(intent:Intent) {
         super.onNewIntent(intent)

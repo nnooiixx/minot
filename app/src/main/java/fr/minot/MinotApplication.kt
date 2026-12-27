@@ -69,6 +69,8 @@ open class MinotApplication : Application() {
         }), HiddenBrowser(this)) { settings.options.value.finder == Finder.PHONE }
     }
 
+    internal open val weather by lazy { HttpPages().let { http -> fr.minot.web.Weather { http.json(it) } } }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // Le processus du moteur long partage cette classe mais ne possède rien de tout cela.

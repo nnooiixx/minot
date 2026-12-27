@@ -34,9 +34,15 @@ internal fun age(updated: Long, now: Long = System.currentTimeMillis()): String 
 }
 
 @Composable
-internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, open: (Long?) -> Unit, private: () -> Unit, delete: (Long) -> Unit,
+internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, open: (Long?) -> Unit, private: () -> Unit, delete: (Long) -> Unit, rename: (Long, String) -> Unit, pin: (Long, Boolean) -> Unit,
                            documents: () -> Unit, models: () -> Unit, memory: () -> Unit, settings: () -> Unit, close: () -> Unit) {
     var deleting by remember { mutableStateOf<Long?>(null) }
+    var naming by remember { mutableStateOf<Long?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun act(thread: ThreadData, glyph: Glyph) { when (glyph) {
+        Glyph.PIN -> pin(thread.id, !thread.pinned); Glyph.EDIT -> naming = thread.id; Glyph.TRASH -> deleting = thread.id
+        else -> shareText(context, thread.messages.joinToString("\n\n") { (if (it.fromUser) "Moi : " else "Minot : ") + fr.minot.voice.plainText(it.text) })
+    } }
     var query by remember { mutableStateOf("") }
     var near by remember { mutableStateOf<List<Hit>>(emptyList()) }
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as fr.minot.MinotApplication
@@ -65,16 +71,21 @@ internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, open: (Long?) -> U
             val found = hits
             if (query.isNotBlank()) {
                 if (found?.isEmpty() == true && near.isEmpty()) item { Text("Aucun résultat", Modifier.padding(vertical = 12.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant) }
-                items(found.orEmpty(), key = { it.thread.id }) { hit -> ThreadRow(hit.thread, hit.snippet, state, busy, open) { deleting = hit.thread.id } }
+                items(found.orEmpty(), key = { it.thread.id }) { hit -> ThreadRow(hit.thread, hit.snippet, state, busy, open) { act(hit.thread, it) } }
                 if (near.isNotEmpty()) item(key = "sens") { Box(Modifier.padding(top = 10.dp, bottom = 4.dp)) { Caption("Proches par le sens") } }
-                items(near, key = { it.thread.id }) { hit -> ThreadRow(hit.thread, hit.snippet, state, busy, open) { deleting = hit.thread.id } }
+                items(near, key = { it.thread.id }) { hit -> ThreadRow(hit.thread, hit.snippet, state, busy, open) { act(hit.thread, it) } }
             } else {
                 if (state.recent.isEmpty()) item {
                     Text("Tes discussions s’afficheront ici.", Modifier.padding(vertical = 12.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant)
                 }
-                state.recent.groupBy { age(it.updated) }.forEach { (label, threads) ->
+                state.recent.sortedByDescending { it.pinned }.groupBy { if (it.pinned) "Épinglées" else age(it.updated) }.forEach { (label, threads) ->
                     item(key = label) { Box(Modifier.padding(top = 10.dp, bottom = 4.dp)) { Caption(label) } }
-                    items(threads, key = { it.id }) { thread -> ThreadRow(thread, null, state, busy, open) { deleting = thread.id } }
+                    items(threads, key = { it.id }) { thread ->
+                        if (naming == thread.id) {
+                            var name by remember { mutableStateOf(thread.title) }
+                            Field(name, "Nom de la discussion", { name = it.take(72) }, Modifier.padding(vertical = 4.dp), name = "Nom de la discussion") { Action(Glyph.CHECK, "Enregistrer le nom", tint = colors.primary) { rename(thread.id, name); naming = null } }
+                        } else ThreadRow(thread, null, state, busy, open) { act(thread, it) }
+                    }
                 }
             }
         }
@@ -94,7 +105,8 @@ private fun RowScope.Place(glyph: Glyph, name: String, go: () -> Unit) = Column(
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) { Mark(glyph, colors.primary, 20.dp); Text(name, style = fonts.labelSmall, maxLines = 1) }
 
 @Composable
-private fun ThreadRow(thread: ThreadData, snippet: String?, state: ChatUiState, busy: Boolean, open: (Long?) -> Unit, delete: () -> Unit) {
+private fun ThreadRow(thread: ThreadData, snippet: String?, state: ChatUiState, busy: Boolean, open: (Long?) -> Unit, act: (Glyph) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val here = thread.id == state.current.id
     Row(Modifier.fillMaxWidth().tile(if (here) colors.surfaceVariant else Color.Transparent, enabled = !busy) { open(thread.id) }.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(if (here) Leaf else Color.Transparent)); Spacer(Modifier.width(9.dp))
@@ -102,6 +114,15 @@ private fun ThreadRow(thread: ThreadData, snippet: String?, state: ChatUiState, 
             Text(thread.title, style = fonts.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (snippet != null) Text(snippet, style = fonts.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Action(Glyph.TRASH, "Supprimer la discussion", !busy, colors.onSurfaceVariant, perform = delete)
+        if (thread.pinned) Mark(Glyph.PIN, colors.primary, 13.dp)
+        Box {
+            Action(Glyph.MORE, "Options de la discussion", !busy, colors.outline) { menu = true }
+            DropdownMenu(menu, { menu = false }, containerColor = colors.surfaceContainer, shape = MaterialTheme.shapes.medium) {
+                listOf(Glyph.PIN to if (thread.pinned) "Désépingler" else "Épingler", Glyph.EDIT to "Renommer", Glyph.SHARE to "Partager", Glyph.TRASH to "Supprimer").forEach { (glyph, label) ->
+                    val ink = if (glyph == Glyph.TRASH) colors.error else colors.onSurface
+                    DropdownMenuItem({ Text(label, style = fonts.titleSmall, color = ink) }, { menu = false; act(glyph) }, leadingIcon = { Mark(glyph, ink, 17.dp) })
+                }
+            }
+        }
     }
 }

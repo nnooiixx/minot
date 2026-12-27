@@ -56,7 +56,6 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (shown) {
                     null -> {
-                        Box(Modifier.fillMaxWidth().height(170.dp).clip(MaterialTheme.shapes.large), contentAlignment = Alignment.BottomCenter) { Horizon(Modifier.matchParentSize()); Mascot(Modifier.padding(bottom = 14.dp).size(112.dp), Mood.HAPPY, halo = colors.background) }
                         Panel {
                             Section.entries.forEachIndexed { i, s -> if (i > 0) Rule(); OptionRow(s.glyph, s.title, s.detail) { open(s) } }
                             Rule()
@@ -72,6 +71,8 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                             Toggle("Animations", "Jusqu’à la fréquence maximale de l’écran", options.motion) { on -> app.settings.update { it.copy(motion = on) } }
                             Rule()
                             Toggle("Vibrations", null, options.haptics) { on -> app.settings.update { it.copy(haptics = on) } }
+                            Rule()
+                            Toggle("Suivi en direct", "Une notification montre ce que fait Minot et prévient quand la réponse est prête", options.live) { on -> app.settings.update { it.copy(live = on) } }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { listOf(Mood.HELLO, Mood.THINKING, Mood.HAPPY).forEach { Mascot(Modifier.size(92.dp), it) } }
                     }
@@ -122,7 +123,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                             OptionRow(Glyph.TURN, "Revoir la présentation", null, go.intro)
                         }
                         Heading("Confidentialité")
-                        Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots, choisis par Minot, à Exa ou Parallel (méthode rapide), Brave (si tu as une clé), DuckDuckGo, Qwant ou Wikipédia. Exa et Parallel peuvent conserver les recherches. Minot ouvre aussi certaines pages trouvées. " +
+                        Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots, choisis par Minot, à Exa ou Parallel (méthode rapide), Brave (si tu as une clé), DuckDuckGo, Qwant ou Wikipédia. Exa et Parallel peuvent conserver les recherches. Minot ouvre aussi certaines pages trouvées. La météo envoie seulement le nom de la ville à Open-Meteo, ou sa position à l’institut norvégien. " +
                             "Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
                         Caption("Police Geist, licence SIL OFL 1.1")
                     }

@@ -19,6 +19,7 @@ private val pixels = mapOf(
     'R' to Color(0xFF17A04C), 'D' to Color(0xFF0A6B3D), 'I' to Color(0xFF0C1F14),
     'W' to Color(0xFFFBFFF0), 'P' to Color(0xFF9FE8D2), 'V' to Color(0xFF0A6B3D),
     'B' to Color(0xFF17A04C), 'C' to Color(0xFF7FDDBE), 'G' to Color(0xFF55CE4E),
+    'S' to Color(0xFFDCEBE0), 'Q' to Color(0xFFBBD2C4), 'N' to Color(0xFF93B09F), 'M' to Color(0xFF6B8A7A),
     'T' to Color(0xFF0A6B3D), 'L' to Color(0xFFC9EF6A), 'F' to Color(0xFFFF8F73)
 )
 enum class Sprite(val rows: List<String>) {
@@ -45,6 +46,16 @@ enum class Sprite(val rows: List<String>) {
     WAVE(listOf("....CCCC..","..CCWWWWC.",".CCWBB..WW",".CBBB.....","CBBV....WC","CBBB..WWCB","BCBBCCCBBC","BBCBBBBCBB","VBBCBBCBBV","VVBBBBBVVV")),
     MIC(listOf("....YY....","...YAAA...","...YAAA...","...AOOO...",".O.OOOO.O.",".O.RRRR.O.",".R..RR..R.","..RRRRRR..","....DD....","...DDDD...")),
     STAR(listOf("....YY....","....YY....","...AYYA...","..AYWWYA..","YYYWWWWYYY","AAAWWWWAAA","..OAYYAO..","...ORRO...","....RR....","....DD....")),
+    SUN(listOf(".....YY.....",".Y...YY...Y.","..Y......Y..","....YYYY....","...YWWYYA...","YY.YWYYYA.YY","YY.YYYYAA.YY","...YYYAAO...","....AAAO....","..Y......Y..",".Y...YY...Y.",".....YY.....")),
+    MOON(listOf("....YYYY....","..YYYA......",".YYYA...W...",".YYA........","YYYA.....W..","YYYA........","YYYA........","YYYYA....A..",".YYYYA..AA..",".YYYYYYYYA..","..AYYYYAA...","....AAAA....")),
+    CLOUD(listOf("............","............",".....SSS....","...SSSSSQ...","..SSSSSSQQ..",".SSSSSSQQQQ.","SSSSSSQQQQQQ","SSSSQQQQQQNN","QQQQQQQQNNNN",".NNNNNNNNNN.","............","............")),
+    SUNCLOUD(listOf("......Y..Y..",".Y..YYYY....","...YSSYYA...","...YSYYYA.Y.","..SSSYYAA...",".SSSSSQAO...","SSSSSSQQQQ..","SSSSSQQQQQQ.","SSQQQQQQQNNN","QQQQQQNNNNNN",".NNNNNNNNNN.","............")),
+    NIGHTCLOUD(listOf(".....YYYY...","....YYA...S.","...YYA......","...YYA......","..SSSYYA.A..",".SSSSSQYAA..","SSSSSSQQQQ..","SSSSSQQQQQQ.","SSQQQQQQQNNN","QQQQQQNNNNNN",".NNNNNNNNNN.","............")),
+    RAIN(listOf("....SSSS....","..SSSSSQQQ..",".SSSSSQQQQQ.","SSSSQQQQQQNN","QQQQQQQNNNNN",".NNNNNNNNNN.","..C...C...C.",".CB..CB..CB.",".B...B...B..","...C...C....","..CB..CB....","..B...B.....")),
+    SNOW(listOf("....WWWW....","..WWWWWSSS..",".WWWWWSSSSS.","WWWWSSSSSSNN","SSSSSSSNNNNN",".NNNNNNNNNN.","..P...P...P.",".PWP.PWP.PWP","..P...P...P.","....P...P...","...PWP.PWP..","....P...P...")),
+    STORM(listOf("....SSSS....","..SSSSSNNN..",".SSSSSNNNNN.","SSSSNNNNNNMM","NNNNNNNMMMMM",".MMMMMMMMMM.",".C...YY...C.","C...YYA..C..","...YYYYA....","....YYA..C..",".C..YA..C...","C...A.......")),
+    PHOTO(listOf("............","...DDDD.....","..DGGGGD.YY.",".DDDDDDDDDD.",".DGGWWWWGGD.",".DGWCCCCWGD.",".DGWCWCBWGD.",".DGWCCBBWGD.",".DGWCBBBWGD.",".DGGWWWWGGD.",".DDDDDDDDDD.","............")),
+    BELL(listOf(".....YY.....","....YYYY....","...YWYYAA...","...YWYYAA...","..YYWYYAAA..","..YYYYYAAA..","..YYYYAAAO..",".YYYYYAAAOO.","YYYYAAAAOOOO","OOOOOOOORRRR","....RRRR....",".....DD.....")),
 }
 private fun DrawScope.paint(rows: List<String>) {
     val scale = floor(min(size.width / rows.first().length, size.height / rows.size)).coerceAtLeast(1f)

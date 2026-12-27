@@ -41,7 +41,7 @@ enum class Glyph {
     PAUSE, CHECK, SEARCH, COPY, TRASH, DOWNLOAD, ARROW, MODELS,
     SETTINGS, REFRESH, LOCK, DEVICE, EDIT,
     CAMERA, IMAGE, FILE, CALL, HANGUP, BRAIN, MUTE, GAUGE, TURN,
-    SHARE, BOOKS, CLOCK, MORE, GLOBE, EYE, BOLT, HEART
+    SHARE, PIN, SOUND, BOOKS, CLOCK, MORE, GLOBE, EYE, BOLT, HEART
 }
 
 @Composable
@@ -67,6 +67,8 @@ fun Mark(glyph: Glyph, tint: Color = colors.onSurface, size: Dp = 22.dp) {
             Glyph.GAUGE -> {r(3,2,6);r(1,4,1,5);r(2,3);r(9,3);r(10,4,1,5);r(5,7,2,2);r(7,5,1,2);r(8,4);r(2,9,8)}
             Glyph.TURN -> {r(2,3,7);r(1,4,1,4);r(8,1,1,5);r(9,2,1,3);r(3,9,7);r(10,5,1,4);r(3,7,1,5);r(2,8,1,3)}
             Glyph.SHARE -> {r(5,1,2,7);r(4,2,4);r(3,3,2);r(7,3,2);r(1,6,1,5);r(10,6,1,5);r(1,10,10);r(1,6,2);r(9,6,2)}
+            Glyph.PIN -> {r(4,1,5);r(5,2,3,4);r(3,6,7);r(2,7,9);r(6,8,1,3)}
+            Glyph.SOUND -> {r(1,4,2,4);r(3,3,1,6);r(4,2,1,8);r(5,1,1,10);r(7,4,1,4);r(9,2,1,2);r(10,4,1,4);r(9,8,1,2)}
             Glyph.BOOKS -> {r(1,1,3);r(1,10,3);r(1,1,1,10);r(4,1,1,10);r(5,3,3);r(5,10,3);r(7,3,1,8);r(9,2,2);r(9,10,2);r(9,2,1,9);r(10,2,1,9);r(2,3,2)}
             Glyph.CLOCK -> {r(4,1,4);r(4,10,4);r(1,4,1,4);r(10,4,1,4);r(2,2,2);r(8,2,2);r(2,9,2);r(8,9,2);r(2,3);r(9,3);r(2,8);r(9,8);r(5,3,1,4);r(5,6,3)}
             Glyph.MORE -> {r(1,5,2,2);r(5,5,2,2);r(9,5,2,2)}
@@ -226,11 +228,13 @@ internal fun Toggle(label:String,detail:String?,on:Boolean,change:(Boolean)->Uni
 internal fun Chip(glyph:Glyph,label:String,on:Boolean,enabled:Boolean=true,name:String?=null,change:(Boolean)->Unit) {
     val fill by animateColorAsState(if(on) Leaf else Color.Transparent,tween(if(Motion.current) 180 else 0),label=label)
     val ink=if(on) OnLeaf else colors.onSurface
-    Box(Modifier.heightIn(min=48.dp).padding(end=6.dp).semantics { if(name!=null) contentDescription=name }
+    Box(Modifier.heightIn(min=48.dp).padding(end=6.dp).semantics { contentDescription=name ?: label }
         .toggleable(value=on,interactionSource=remember { androidx.compose.foundation.interaction.MutableInteractionSource() },indication=null,enabled=enabled,role=Role.Switch,onValueChange=change),contentAlignment=Alignment.Center) {
         val bump by animateFloatAsState(if(on) 1f else 0f,if(Motion.current) spring(.35f,600f) else snap(),label="rebond")
         Row(Modifier.graphicsLayer { val s=1f+.06f*kotlin.math.sin(bump*Math.PI.toFloat());scaleX=s;scaleY=s }.clip(MaterialTheme.shapes.small).background(fill).border(1.dp,if(on) Leaf else colors.outlineVariant,MaterialTheme.shapes.small).padding(vertical=8.dp,horizontal=10.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) { Mark(glyph,ink,16.dp); Text(label,style=fonts.titleSmall,color=ink,maxLines=1) }
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) { Mark(glyph,ink,17.dp)
+            // Éteint, le dessin suffit : tous les outils tiennent sur la ligne.
+            if(on) Text(label,style=fonts.titleSmall,color=ink,maxLines=1) }
     }
 }
 

@@ -53,7 +53,7 @@ class BenchViewModel(application: Application) : AndroidViewModel(application) {
     fun run(model: AiModel) {
         if (job?.isActive == true) return
         val pace = app.care.pace
-        if (!pace.allowed || app.care.vitals.value.thermal >= 2) { mutable.update { it.copy(note = "Laisse d’abord refroidir le téléphone pour une mesure fiable.") }; return }
+        if (!pace.allowed || app.care.vitals.value.heat >= 3) { mutable.update { it.copy(note = "Laisse d’abord refroidir le téléphone pour une mesure fiable.") }; return }
         job = viewModelScope.launch {
             mutable.update { it.copy(results = emptyList(), note = null) }
             try {
@@ -90,7 +90,7 @@ fun BenchPage(model: AiModel?, busy: Boolean, back: () -> Unit) {
                 style = fonts.bodySmall, color = colors.onSurfaceVariant)
             Panel { Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Fact("Puce", deviceSoc() ?: "Non communiquée")
-            Fact("Température", when (vitals.thermal) { 0 -> "Normale"; 1 -> "Tiède"; 2 -> "Élevée"; 3 -> "Très élevée"; else -> "Critique" })
+            Fact("Température", vitals.warmth)
             Fact("Batterie", "${vitals.battery} %" + (if (vitals.charging) " · en charge" else "") + if (vitals.saver) " · économie d’énergie" else "")
             } }
             Panel { Toggle("Préparer le modèle à l’avance", "Au lancement, sauf si la batterie est faible ou le téléphone chaud", options.preload) { on -> app.settings.update { it.copy(preload = on) } } }
@@ -118,7 +118,7 @@ internal fun report(app: MinotApplication, model: AiModel?, results: List<BenchR
     val memory = android.app.ActivityManager.MemoryInfo().also { app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
     appendLine("Rapport Minot ${fr.minot.BuildConfig.VERSION_NAME}")
     appendLine("Téléphone : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, puce ${deviceSoc() ?: "inconnue"}, ${memory.totalMem / 1_000_000_000} Go de mémoire")
-    appendLine("État : température ${vitals.thermal}/6, batterie ${vitals.battery} %${if (vitals.charging) " en charge" else ""}")
+    appendLine("État : température ${vitals.warmth}, statut Android ${vitals.thermal}/6, batterie ${vitals.battery} %${if (vitals.charging) " en charge" else ""}")
     appendLine("Modèle : ${model?.name ?: "aucun"}, moteur ${app.engine.status.value.let { s -> s.accelerator?.label?.plus(" ${s.window}") ?: "non chargé" }}")
     model?.let { m -> val s = app.engine.status.value; appendLine("Contexte : ${app.engine.contextTokens(m)} jetons sur ${app.engine.maxTokens(m)}, réglage ${app.settings.options.value.window}, limite ${app.accelerators.cap(m.id)}, dernière réponse ${s.used}, chiffres GPU ${app.engine.precision(m) ?: "non testés"}") }
     model?.let { m -> app.accelerators.blocked(m.id).takeIf { it.isNotEmpty() }?.let { appendLine("Moteurs écartés : " + it.joinToString { a -> a.label }) } }

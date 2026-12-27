@@ -37,17 +37,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.minot.MinotApplication
 import fr.minot.memory.Attachment
 import fr.minot.memory.Kind
+import fr.minot.web.forecastFrom
 import fr.minot.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class Prompt(val art:Sprite,val name:String,val hint:String,val draft:String)
+/** Ce que Minot sait faire, montré à l’accueil. [draft] prépare le message, sinon [kind] lance directement. */
+private data class Prompt(val art:Sprite,val name:String,val hint:String,val draft:String="",val kind:Int=0,val web:Boolean=false)
+private const val QUEST=1
+private const val WEATHER=2
+private const val PHOTO=3
 private val prompts=listOf(
-    Prompt(Sprite.IDEA,"Des idées","Cinq pistes","Propose-moi cinq idées pour "),
-    Prompt(Sprite.WRITE,"Reformuler","Plus clair","Reformule ce texte de façon claire et naturelle :\n"),
-    Prompt(Sprite.COMPASS,"Découvrir","Avec un exemple","Explique-moi simplement, avec un exemple, "),
-    Prompt(Sprite.CODE,"Coder","Pas à pas","Aide-moi à écrire un programme qui ")
+    Prompt(Sprite.COMPASS,"Enquêter","Rapport sourcé",kind=QUEST,web=true),
+    Prompt(Sprite.SUNCLOUD,"Météo","Jour et semaine",kind=WEATHER,web=true),
+    Prompt(Sprite.CODE,"Mini-appli","Un jeu, un outil","Crée une mini-application : "),
+    Prompt(Sprite.PHOTO,"Photo","Lire, décrire",kind=PHOTO),
+    Prompt(Sprite.WRITE,"Écrire","Mail, message","Écris un message pour "),
+    Prompt(Sprite.BELL,"Rappel","À l’heure dite","Rappelle-moi demain à 9 h de ")
 )
 
 /** Actions de l’écran de chat qui mènent ailleurs. */
@@ -68,6 +75,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
     val app=LocalContext.current.applicationContext as MinotApplication
     val options by app.settings.options.collectAsStateWithLifecycle()
     val shelf=app.shelf.docs.collectAsStateWithLifecycle().value.size
+    var quest by remember(state.current.id) { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
@@ -86,8 +94,17 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
         if(speech?.downloaded!=true) go.voices() else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
     fun send() {
-        if(!online && selected?.downloaded!=true) { go.models();return }
-        if(chat.send(draft,online=online)) { touch.confirm();setOnline(false);cursor=TextFieldValue(); edit("");focus.clearFocus() }
+        if((!online || quest) && selected?.downloaded!=true) { go.models();return }
+        if(chat.send(draft,online=online,quest=quest && state.attached.isEmpty())) { touch.confirm();setOnline(false);quest=false;cursor=TextFieldValue(); edit("");focus.clearFocus() }
+    }
+    fun launch(p:Prompt) {
+        touch.tick()
+        when(p.kind) {
+            QUEST -> { setOnline(false);quest=true;field.requestFocus() }
+            WEATHER -> chat.send("Quel temps fait-il ?")
+            PHOTO -> go.camera()
+            else -> { cursor=TextFieldValue(p.draft,TextRange(p.draft.length));edit(p.draft);field.requestFocus() }
+        }
     }
     fun fill(text:String) {
         cursor=TextFieldValue(text,TextRange(text.length))
@@ -123,45 +140,47 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                 val name=remember(state.current.id) { app.facts.firstName }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val tall=maxHeight
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min=tall),verticalArrangement=Arrangement.Bottom) {
+                    val last=state.recent.firstOrNull()?.takeIf { installed && !private }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min=tall),verticalArrangement=Arrangement.SpaceBetween) {
                         // Clavier ouvert : le décor s’efface pour laisser la place au texte.
-                        val stage=(tall-330.dp).coerceIn(0.dp,270.dp)
-                        if(stage>110.dp) Box(Modifier.fillMaxWidth().height(stage),contentAlignment=Alignment.BottomCenter) {
+                        val stage=(tall-(if(!installed) 330.dp else if(private) 262.dp else 334.dp)-(if(last!=null) 76.dp else 0.dp)).coerceIn(0.dp,300.dp)
+                        if(stage>84.dp) Box(Modifier.fillMaxWidth().height(stage),contentAlignment=Alignment.BottomCenter) {
                             Horizon(Modifier.matchParentSize())
-                            Mascot(Modifier.padding(bottom=stage*.09f).size(stage*.62f).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },null,onClickLabel="Saluer Minot") { touch.confirm();tickled++ },
+                            Mascot(Modifier.padding(bottom=stage*.09f).size(stage*.68f).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },null,onClickLabel="Saluer Minot") { touch.confirm();tickled++ },
                                 if(tickled>0) (if(tickled%2==1) Mood.HAPPY else Mood.HELLO) else mascotMood(state,mic,draft.isNotEmpty()),halo=colors.background)
                         }
-                        Column(Modifier.padding(horizontal=20.dp)) {
-                            Text(if(private)"Rien ne sera gardé." else greeting(name),Modifier.padding(top=20.dp).appear(0),style=fonts.displaySmall)
-                            if(!private) Text("On parle de quoi ?",Modifier.appear(1),style=fonts.displaySmall,color=colors.primary)
-                            Row(Modifier.padding(top=10.dp,bottom=18.dp).appear(2),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                if(downloading) Loader(12.dp) else Box(Modifier.size(8.dp).background(if(installed) Leaf else colors.outline))
-                                Text(if(private)"Effacée dès que tu la quittes" else if(installed)"Sur ton téléphone, même sans réseau" else if(downloading)"Préparation de "+fullName else "Choisis ton modèle pour commencer",
-                                    style=fonts.bodyMedium,color=colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            }
-                            if(!installed && selected!=null) Box(Modifier.appear(3)) { SetupModel(selected,go.models,go.transfer) }
-                            else Column(Modifier.appear(3).clip(MaterialTheme.shapes.medium).border(1.dp,colors.outlineVariant,MaterialTheme.shapes.medium)) {
-                                // Quatre cases qui partagent leurs filets.
-                                prompts.chunked(2).forEachIndexed { line,pair ->
-                                    if(line>0) Rule()
-                                    Row(Modifier.height(IntrinsicSize.Min)) {
-                                        pair.forEachIndexed { i,p ->
-                                            if(i>0) VerticalDivider(color=colors.outlineVariant)
-                                            Row(Modifier.weight(1f).tile(colors.surfaceContainer,shape=androidx.compose.ui.graphics.RectangleShape,enabled=typing) {touch.tick();fill(p.draft)}.padding(horizontal=13.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                                                Pixel(p.art,Modifier.size(28.dp))
-                                                Column(Modifier.padding(start=11.dp)) { Text(p.name,style=fonts.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis);Text(p.hint,style=fonts.bodySmall,color=colors.onSurfaceVariant,maxLines=1) }
+                        Column(Modifier.padding(horizontal=18.dp)) {
+                            Text(if(private)"Rien ne sera gardé." else greeting(name),Modifier.padding(top=16.dp).appear(0),style=fonts.headlineMedium)
+                            Text(if(private)"Effacée dès que tu la quittes" else "On parle de quoi ?",Modifier.appear(1),style=if(private) fonts.bodyLarge else fonts.headlineMedium,color=if(private) colors.onSurfaceVariant else colors.primary)
+                            Spacer(Modifier.height(14.dp))
+                            if(!installed) {
+                                if(downloading) Text("Préparation de "+fullName,Modifier.padding(bottom=12.dp),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+                                if(selected!=null) Box(Modifier.appear(2)) { SetupModel(selected,go.models,go.transfer) }
+                            } else {
+                                last?.let { thread ->
+                                    Row(Modifier.fillMaxWidth().appear(2).tile(colors.primaryContainer,enabled=typing && !state.busy,label="Reprendre la discussion") {go.resume(thread.id)}.padding(horizontal=14.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Caption("Reprendre · "+age(thread.updated),colors.primary)
+                                            Text(thread.title,Modifier.padding(top=3.dp),style=fonts.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                        }
+                                        Mark(Glyph.NEXT,colors.primary,15.dp)
+                                    }
+                                    Spacer(Modifier.height(9.dp))
+                                }
+                                Column(Modifier.appear(3),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                                    prompts.filter { !private || !it.web }.chunked(2).forEach { pair ->
+                                        Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                            pair.forEach { p ->
+                                                Row(Modifier.weight(1f).tile(colors.surfaceContainer,colors.outlineVariant,enabled=typing && !state.busy) {launch(p)}.heightIn(min=62.dp).padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
+                                                    Pixel(p.art,Modifier.size(30.dp))
+                                                    Column(Modifier.padding(start=11.dp)) { Text(p.name,style=fonts.titleSmall,maxLines=1);Text(p.hint,style=fonts.labelSmall,color=colors.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis) }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                                state.recent.firstOrNull()?.takeIf { installed && !private }?.let { last ->
-                                    Rule()
-                                    Row(Modifier.fillMaxWidth().tile(colors.surfaceContainer,shape=androidx.compose.ui.graphics.RectangleShape,enabled=typing && !state.busy) {go.resume(last.id)}.heightIn(min=48.dp).padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically) {
-                                        Caption("Reprendre",colors.primary);Text(last.title,Modifier.weight(1f).padding(horizontal=10.dp),style=fonts.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis);Mark(Glyph.NEXT,colors.outline,14.dp)
-                                    }
-                                }
                             }
-                            Spacer(Modifier.height(18.dp))
+                            Spacer(Modifier.height(14.dp))
                         }
                     }
                 }
@@ -192,7 +211,11 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
             if(!typing) {
                 VoiceBar(mic,voice::cancel){touch.confirm();voice.finish()}
             } else {
-                if(online)WebHint(draft)
+                if(quest)Text("Minot explore plusieurs angles et rédige un rapport. Compte quelques minutes.",Modifier.padding(start=12.dp,end=12.dp,top=6.dp),color=colors.onSurfaceVariant,style=fonts.bodySmall)
+                else if(online)WebHint(draft)
+                if(quotation.matches(draft)) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=6.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    quoteOrders.forEach { (label,order) -> Row(Modifier.tile(colors.primaryContainer,enabled=installed && !state.busy) { if(chat.send(draft.trim()+"\n\n"+order,decided=true)) { touch.confirm();edit("");focus.clearFocus() } }.heightIn(min=40.dp).padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically) { Text(label,style=fonts.titleSmall,color=colors.onPrimaryContainer) } }
+                }
                 if(state.attached.isNotEmpty() || state.reading>0) PendingFiles(state,chat::detach)
                 if(state.attached.any { it.kind==Kind.IMAGE } && installed && !sees)
                     Row(Modifier.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -203,13 +226,14 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                     Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused=it.isFocused }.semantics { contentDescription="Message" }.padding(horizontal=12.dp,vertical=9.dp),
                     textStyle=fonts.bodyLarge.copy(color=colors.onSurface),maxLines=5,
                     cursorBrush=SolidColor(Leaf)) { inner ->
-                    Box { if(draft.isEmpty())Text("Écris à Minot…",style=fonts.bodyLarge,color=colors.onSurfaceVariant);inner() }
+                    Box { if(draft.isEmpty())Text(if(quest)"Sur quoi enquêter ?" else "Écris à Minot…",style=fonts.bodyLarge,color=colors.onSurfaceVariant);inner() }
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Action(Glyph.PLUS,"Ajouter une photo ou un document",!state.busy) { touch.tick();focus.clearFocus();adding=true }
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
                         if(shelf>0) ShelfSwitch(options.shelf,!state.busy) { on -> touch.tick();app.settings.update { it.copy(shelf=on) } }
-                        WebSwitch(online,!state.busy){touch.tick();setOnline(it)}
+                        WebSwitch(online,!state.busy){touch.tick();quest=false;setOnline(it)}
+                        if(state.attached.isEmpty()) QuestSwitch(quest,!state.busy) { touch.tick();setOnline(false);quest=it }
                         if(state.thinks) ThinkSwitch(options.think,!state.busy) { on -> touch.tick();app.settings.update { it.copy(think=on) } }
                     }
                     Action(Glyph.MIC,"Dicter un message",!state.busy,perform=::speak)
@@ -358,8 +382,8 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
     val context=LocalContext.current
     val touch=rememberTouch()
     val latest=messages.lastOrNull()
-    // Numéro de la source touchée, par message. Le compteur permet de rouvrir la même.
-    val focused=remember { mutableStateMapOf<Long,Int>() }
+    // Sources ouvertes : la demande qui les porte et le numéro touché.
+    var sheet by remember { mutableStateOf<Pair<Long,Int>?>(null) }
     val jump by remember { derivedStateOf { list.firstVisibleItemIndex>0 || list.firstVisibleItemScrollOffset>180 } }
     LaunchedEffect(messages.size,state.ask,state.action) { if(latest?.fromUser!=false || state.ask!=null || state.action!=null || !jump) list.scrollToItem(0) }
     if(state.busy) {
@@ -374,7 +398,8 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
             state.action?.let { request -> item(key="action") { ActionConsent(request,chat::answerAction,chat::discussAction) } }
             state.ask?.let { request -> item(key="ask") { WebConsent(request){agree,always -> chat.answerAsk(agree,always)} } }
             if (state.busy && latest?.fromUser==true) item(key="thinking") {
-                Row(Modifier.animateItem(fadeInSpec=androidx.compose.animation.core.tween(220),placementSpec=null,fadeOutSpec=null),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                if(state.steps.isNotEmpty()) QuestCard(state.steps)
+                else Row(Modifier.animateItem(fadeInSpec=androidx.compose.animation.core.tween(220),placementSpec=null,fadeOutSpec=null),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                     Mascot(Modifier.size(74.dp),mascotMood(state,VoiceState()))
                     Text(state.webStatus ?: if(state.loading)(if(state.checking)"Premier chargement : test de précision du GPU…" else "Chargement du modèle…") else "Minot réfléchit…",color=colors.onSurfaceVariant,style=fonts.bodyMedium)
                 }
@@ -389,14 +414,13 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                         .clip(MaterialTheme.shapes.large).background(colors.primaryContainer).clickable(onClickLabel="Outils du message") { tools=!tools }
                         .padding(horizontal=15.dp,vertical=11.dp) else Modifier.fillMaxWidth()
                     if(m.thought!=null && !writing) Thought(m.thought)
+                    val cast=remember(m.card) { m.card?.let(::forecastFrom) }
+                    if(cast!=null) { WeatherCard(cast);Spacer(Modifier.height(10.dp)) }
+                    if(m.quest) Row(Modifier.padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) { Mark(Glyph.SEARCH,colors.primary,12.dp);Caption("Enquête",colors.primary) }
                     SelectionContainer(modifier=bubble) {
                         if(m.fromUser) Text(m.text,style=fonts.bodyLarge,color=colors.onSurface)
                         else MarkdownText(m.text,question?.sources?.size ?: 0) { number ->
-                            question?.let { q ->
-                                touch.tick()
-                                focused[q.id]=(focused[q.id] ?: 0)/100*100+100+number
-                                scope.launch { list.animateScrollToItem(position+1) }
-                            }
+                            question?.let { q -> touch.tick();sheet=q.id to number-1 }
                         }
                     }
                     m.memo?.let { memo ->
@@ -406,23 +430,29 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                             if(memo.startsWith("Retenu") && !state.busy) TextButton(onClick={chat.undoMemo(m)}) { Text("Annuler",style=fonts.bodySmall) }
                         }
                     }
-                    if(m.web && (m.id!=latest?.id || state.webStatus==null)) WebSources(m,focused[m.id] ?: 0,
-                        if(state.busy || !typing) null else ({ chat.compare(m) }))
-                    else if(m.notice!=null) Text(m.notice,Modifier.padding(top=6.dp),style=fonts.bodySmall,color=colors.onSurfaceVariant)
-                    // Minot se tient sous sa dernière réponse. Les outils des anciens messages restent repliés.
+                    // Les sources suivent la réponse. Sans réponse, elles restent sous la demande.
+                    if(!m.fromUser && !writing && !question?.sources.isNullOrEmpty()) question?.let { q -> SourceStrip(q.sources) { touch.tick();sheet=q.id to -1 } }
+                    if(m.fromUser && m.web && state.webStatus==null && !(state.busy && m.id==latest?.id)) {
+                        if(m.sources.isEmpty()) WebNote(m) else if(m.id==latest?.id) SourceStrip(m.sources) { touch.tick();sheet=m.id to -1 }
+                    } else if(m.notice!=null && !m.web) Text(m.notice,Modifier.padding(top=6.dp),style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                    // Les outils des anciens messages restent repliés.
+                    val last=m.id==latest?.id
                     if(writing) Row(Modifier.padding(top=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) { Mascot(Modifier.size(56.dp),Mood.SPEAKING,mouth={ chatter() });Loader(14.dp) }
-                    else if(!m.fromUser || tools || m.id==latest?.id) Row(Modifier.padding(top=2.dp),verticalAlignment=Alignment.CenterVertically) {
-                        val last=m.id==latest?.id
-                        if(last && !m.fromUser) Mascot(Modifier.padding(end=6.dp).size(56.dp),if(state.error!=null) Mood.SAD else Mood.IDLE)
+                    else if(!m.fromUser || tools || last) Row(Modifier.padding(top=2.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=if(m.fromUser) Arrangement.End else Arrangement.Start) {
                         if(last || tools) {
                             Action(Glyph.COPY,"Copier",tint=colors.onSurfaceVariant){ touch.tick();copyText(context,m.text) }
+                            if(!m.fromUser)Action(if(state.aloud==m.id) Glyph.STOP else Glyph.SOUND,if(state.aloud==m.id)"Arrêter la lecture" else "Écouter",tint=if(state.aloud==m.id) colors.primary else colors.onSurfaceVariant){ touch.tick();chat.listen(m) }
                             if(!m.fromUser)Action(Glyph.SHARE,"Partager",tint=colors.onSurfaceVariant){ shareText(context,fr.minot.voice.plainText(m.text)) }
                             if(m.fromUser)Action(Glyph.EDIT,"Reprendre dans le brouillon",typing,colors.onSurfaceVariant){edit(m.text)}
                             if(last && !state.busy)Action(Glyph.REFRESH,if(m.web && m.sources.isEmpty())"Reprendre la recherche" else "Réessayer",typing,colors.onSurfaceVariant){
                                 touch.tick()
                                 messages.lastOrNull{it.fromUser}?.let {retry(it)}
                             }
+                            if(last && !m.fromUser) { Spacer(Modifier.weight(1f));Mascot(Modifier.size(46.dp),if(state.aloud==m.id) Mood.SPEAKING else if(state.error!=null) Mood.SAD else Mood.IDLE,mouth={ if(state.aloud==m.id) chatter() else 0f }) }
                         } else Action(Glyph.MORE,"Outils du message",tint=colors.outline) { touch.tick();tools=true }
+                    }
+                    if(last && !m.fromUser && !state.busy && state.ask==null && state.action==null) follows(m,question).takeIf { it.isNotEmpty() }?.let { list ->
+                        FollowRow(list,typing) { f -> touch.confirm();chat.send(f.order,quest=f.quest) }
                     }
                 }
             }
@@ -430,6 +460,9 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
         if(jump)Box(Modifier.align(Alignment.BottomCenter)){
             Action(Glyph.DOWN,"Dernier message",tint=OnLeaf,fill=Leaf){scope.launch{list.animateScrollToItem(0)}}
         }
+        sheet?.let { (key,number) -> messages.firstOrNull { it.id==key }?.let { q ->
+            SourceSheet(q,number,if(state.busy || !typing) null else ({ sheet=null;chat.compare(q) })) { sheet=null }
+        } }
     }
 }
 

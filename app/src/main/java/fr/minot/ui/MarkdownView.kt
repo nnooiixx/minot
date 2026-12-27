@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.minot.ai.runs
 import fr.minot.text.*
 import fr.minot.ui.theme.*
 
@@ -84,7 +85,7 @@ internal fun MarkdownText(source: String, sources: Int = 0, cite: (Int) -> Unit 
                     Box(Modifier.width(4.dp).fillMaxHeight().background(colors.primary))
                     Text(rich(block.text, sources, cite), Modifier.padding(start = 12.dp), style = fonts.bodyLarge, color = colors.onSurfaceVariant)
                 }
-                is Block.Code -> CodeBlock(block)
+                is Block.Code -> if (block.runs() || block.open && block.language.equals("html", true)) AppCard(block.text, !block.open) { CodeBlock(block) } else CodeBlock(block)
                 is Block.Table -> TableBlock(block, sources, cite)
                 Block.Rule -> HorizontalDivider(Modifier.padding(vertical = 6.dp), color = colors.outlineVariant)
             }

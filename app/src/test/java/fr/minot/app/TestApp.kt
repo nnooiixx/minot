@@ -42,6 +42,7 @@ class FakeEngine : ChatEngine {
         answer(request).forEachIndexed { index, text -> emit(text); if (index == 0) gate?.await() }
     }
     override suspend fun once(system: String, prompt: String, maxOutputTokens: Int): String {
+        if ("enquête" in system) return "1. Météo Marseille hiver\n- \"Mistral Marseille\"\nPort de Marseille soleil\nMarseille température"
         if (system == fr.minot.docs.PART_SYSTEM) { digests += prompt; return "Notes de la partie ${digests.size}." }
         summaries += prompt; return "Résumé : la discussion portait sur Marseille." }
     override fun cancel() {}
@@ -72,6 +73,17 @@ class TestApp : MinotApplication() {
         override fun unwrap(wrapped: ByteArray) = wrapped.reversedArray()
     }
     override val files by lazy { fr.minot.docs.FileReader(this) { "Texte de l’image" } }
+    /** Vrai : la météo répond avec un relevé réel de MET Norway, enregistré le 27 décembre 2026. */
+    var sky = false
+    override val weather by lazy { fr.minot.web.Weather { url ->
+        visited += url.toString()
+        when {
+            !sky -> throw java.io.IOException("hors ligne")
+            url.host.startsWith("geocoding") -> """{"results":[{"name":"Marseille","latitude":43.29,"longitude":5.38,"timezone":"Europe/Paris","population":870731}]}"""
+            url.host == "api.met.no" -> TestApp::class.java.getResource("/met.json")!!.readText()
+            else -> throw java.io.IOException("quota")
+        }
+    } }
     val visited = mutableListOf<String>()
     override val web by lazy {
         WebReader { url ->

@@ -123,6 +123,11 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                 drafts[id]=old.ifBlank { "Résume cette page" }+"\n"+incoming.url
                 online=true
             }
+            is Incoming.Text -> {
+                // Un texte venu d’ailleurs ouvre une discussion neuve. Il reste à l’utilisateur de dire quoi en faire.
+                if(chatState.current.messages.isNotEmpty()) chat.open(null)
+                drafts[chat.state.value.current.id]=quoted(incoming.text)
+            }
             is Incoming.Files -> incoming.uris.forEach(chat::attach)
             is Incoming.Shortcut -> when(incoming.kind) {
                 Quick.CHAT -> if(chatState.current.messages.isNotEmpty() || hidden) chat.open(null)
@@ -156,7 +161,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                     ModalDrawerSheet(drawerContainerColor=colors.background,drawerShape=androidx.compose.ui.graphics.RectangleShape,modifier=Modifier.widthIn(max=340.dp).fillMaxWidth(.88f)) {
                         LibraryDrawer(chatState,busy,{ changeThread(it) },{ changeThread(null,true) },{ key ->
                             drafts.remove(key);chat.delete(key)
-                        },{closeDrawer();page=Page.Shelf},{browse(0)},{closeDrawer();page=Page.Memory},{closeDrawer();page=Page.Settings},::closeDrawer)
+                        },chat::rename,chat::pin,{closeDrawer();page=Page.Shelf},{browse(0)},{closeDrawer();page=Page.Memory},{closeDrawer();page=Page.Settings},::closeDrawer)
                     }
                 }
             ) {

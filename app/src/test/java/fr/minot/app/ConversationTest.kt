@@ -13,6 +13,8 @@ import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import fr.minot.*
 import fr.minot.docs.Loaded
 import fr.minot.memory.Kind
+import fr.minot.memory.threadFromJson
+import fr.minot.memory.toJson
 import fr.minot.ui.ChatViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -184,6 +186,53 @@ class ConversationTest {
         assertNull(chat.state.value.error)
     }
 
+    @Test fun weatherAnswersWithoutTheModel() {
+        app.sky = true; app.settings.update { it.copy(web = WebMode.AUTO) }
+        say("Quel temps fait-il ?")
+        assertTrue(chat.state.value.current.messages.last().text.startsWith("Pour quelle ville"))
+        say("Marseille")
+        val card = fr.minot.web.forecastFrom(chat.state.value.current.messages.last().card!!)!!
+        assertEquals("Marseille" to 0, card.place to card.focus)
+        say("Et demain ?")
+        assertEquals(1, fr.minot.web.forecastFrom(chat.state.value.current.messages.last().card!!)!!.focus)
+        assertEquals(0, app.fake.requests.size)
+        app.facts.add("J’habite à Marseille"); chat.open(null); say("Météo")
+        assertNotNull(chat.state.value.current.messages.last().card)
+        // Sans réseau, une recherche ordinaire prend le relais.
+        app.sky = false; say("Quelle est la météo à Marseille ?"); until("relais") { app.fake.requests.isNotEmpty() && !chat.state.value.busy }
+        assertNull(chat.state.value.current.messages.last().card)
+        app.settings.update { it.copy(web = WebMode.NEVER) }; val before = app.visited.size
+        say("Quelle est la météo à Marseille ?"); assertEquals(before, app.visited.size)
+    }
+
+    @Test fun aQuestReadsSeveralAnglesThenWritesAReport() {
+        assertTrue(chat.send("Comment est l’hiver à Marseille ?", quest = true)); until("enquête") { !chat.state.value.busy }
+        val (question, answer) = chat.state.value.current.messages
+        assertTrue(question.quest); assertTrue(question.sources.isNotEmpty()); assertFalse(answer.text.isBlank())
+        assertTrue(question.notice!!.contains("« Météo Marseille hiver », « Mistral Marseille »"))
+        assertTrue(app.fake.requests.single().prompt.contains("## L’essentiel")); assertTrue(chat.state.value.steps.isEmpty())
+        val copy = threadFromJson(fr.minot.memory.ThreadData(1, chat.state.value.current.messages, name = "Vélo", pinned = true).toJson())
+        assertTrue(copy.messages[0].quest && copy.pinned); assertEquals("Vélo", copy.title)
+    }
+
+    @Test fun liveStatusFollowsTheAnswer() {
+        val base = fr.minot.ui.ChatUiState(fr.minot.memory.ThreadData(1, listOf(fr.minot.memory.ChatMessage(1, "Explique la photosynthèse", true))), replying = true)
+        fun of(s: fr.minot.ui.ChatUiState) = fr.minot.live.liveStatus(s)!!
+        assertEquals("Minot réfléchit" to "Explique la photosynthèse", of(base).let { it.title to it.text })
+        assertEquals(fr.minot.live.Stage.WAKE, of(base.copy(loading = true)).stage)
+        of(base.copy(webStatus = "Minot lit… 42 % de 12 000 tokens")).let { assertEquals(42, it.percent); assertEquals("42 %", it.chip); assertEquals(242, it.position) }
+        assertEquals(fr.minot.live.Stage.SEARCH, of(base.copy(webStatus = "Recherche : « x »")).stage)
+        val writing = base.copy(current = base.current.copy(messages = base.current.messages + fr.minot.memory.ChatMessage(2, "Les plantes captent la **lumière**.", false)))
+        of(writing).let { assertEquals("Minot t’écrit · 5 mots", it.title); assertEquals("Les plantes captent la lumière.", it.text) }
+        assertEquals("Discussion privée", of(writing.copy(current = writing.current.copy(private = true))).text)
+        assertEquals("2/3", of(base.copy(steps = listOf(fr.minot.web.QuestStep("a", true, 2), fr.minot.web.QuestStep("b"), fr.minot.web.QuestStep("c"), fr.minot.web.QuestStep("Rédiger")))).chip)
+        assertNull(fr.minot.live.liveStatus(base.copy(replying = false)))
+        for (sdk in listOf(30, 36)) fr.minot.live.liveNotice(app, of(writing), 1f, fr.minot.live.Live.open(app), sdk).let { n ->
+            assertEquals("Minot t’écrit · 5 mots", n.extras.getCharSequence("android.title").toString())
+            assertEquals("Contenu masqué", n.publicVersion.extras.getCharSequence("android.text").toString()); assertEquals(1, n.actions.size)
+        }
+    }
+
     @Test fun picturesAndDocuments() {
         val bitmap = Bitmap.createBitmap(3000, 1500, Bitmap.Config.ARGB_8888)
         val jpeg = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
@@ -232,6 +281,8 @@ class ConversationTest {
         val other = Uri.parse("content://galerie/1")
         assertEquals(Incoming.Files(listOf(other)), read(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, other)))
         assertEquals(Incoming.Link("https://example.org/a"), read(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Ouvre https://example.org/a")))
+        assertEquals(Incoming.Text("Bonjour à tous"), read(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Bonjour à tous ")))
+        assertEquals(Incoming.Text("Un passage"), read(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, "Un passage")))
     }
 
     @Test fun aCrashDuringGpuStartIsNotRepeated() {

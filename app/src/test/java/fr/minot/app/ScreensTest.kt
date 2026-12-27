@@ -75,7 +75,8 @@ class ScreensTest {
         rule.onNodeWithText("Chercher").performClick()
         wait("Oh Minot !")
         shot("reponse")
-        rule.onNodeWithText("Comparer").assertExists()
+        rule.onNodeWithText("2 pages lues").performScrollTo().performClick()
+        wait("Sources"); shot("sources", "Comparer")
         rule.onNodeWithContentDescription("Copier le code").assertExists()
     }
     @Test fun drawerSettingsMemoryAndBench() {
@@ -84,6 +85,12 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Message").performTextInput("Où manger à Marseille")
         rule.onNodeWithContentDescription("Envoyer").performClick()
         wait("Réponse numéro 1.")
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithContentDescription("Options de la discussion").performClick(); rule.onNodeWithText("Épingler").performClick()
+        rule.onNodeWithContentDescription("Options de la discussion").performClick(); rule.onNodeWithText("Renommer").performClick()
+        rule.onNodeWithContentDescription("Nom de la discussion").performTextReplacement("Restos du Vieux-Port"); rule.onNodeWithContentDescription("Enregistrer le nom").performClick()
+        wait("Restos du Vieux-Port"); rule.onNodeWithText("Épinglées".uppercase()).assertExists(); shot("menu")
+        rule.onNodeWithContentDescription("Fermer le menu").performClick()
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithContentDescription("Rechercher dans les discussions").performTextInput("marseille")
         rule.mainClock.advanceTimeBy(400)
@@ -164,13 +171,51 @@ class ScreensTest {
         app.install("gemma4-e2b"); app.fake.thinks = true
         rule.setContent { MinotApp() }
         rule.runOnIdle { kotlinx.coroutines.runBlocking { app.fake.load(app.modelManager.models.first { it.id == "gemma4-e2b" }, false) } }
-        wait("Réfléchir")
+        rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("Réfléchir avant de répondre").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Réfléchir avant de répondre").performScrollTo().performClick(); shot("reflechir")
         rule.onNodeWithContentDescription("Message").performTextInput("Combien de lapins ?")
         rule.onNodeWithContentDescription("Envoyer").performClick()
         wait("Voir la réflexion"); rule.onNodeWithText("Voir la réflexion").performClick()
         wait("Je compte les pattes puis les têtes."); shot("reflexion")
         assertEquals(1024, app.fake.requests.last().thinking)
+    }
+    @Test fun weatherQuestAndApps() {
+        app.sky = true; app.settings.update { it.copy(web = fr.minot.WebMode.AUTO) }
+        rule.setContent { MinotApp() }
+        rule.onNodeWithContentDescription("Message").performTextInput("Il fait quel temps à Marseille ?")
+        rule.onNodeWithContentDescription("Envoyer").performClick()
+        wait("Prévisions MET Norway"); shot("meteo")
+        rule.onNodeWithText("Ce week-end").performScrollTo(); assertEquals(0, app.fake.requests.size)
+        app.fake.answer = { listOf("```html\n<!DOCTYPE html><title>Pile ou face</title><button>Lancer</button>\n```\nTouche le bouton.") }
+        rule.onNodeWithContentDescription("Message").performTextInput("Crée une mini-application : pile ou face")
+        rule.onNodeWithContentDescription("Envoyer").performClick()
+        wait("Pile ou face"); shot("mini-appli")
+        app.fake.answer = { listOf("## L’essentiel\nLe vélo électrique revient moins cher qu’un scooter en ville [1]. ".repeat(6)) }
+        rule.onNodeWithContentDescription("Recherche approfondie").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Message").performTextInput("Comment est l’hiver à Marseille ?"); shot("enquete-saisie")
+        rule.onNodeWithContentDescription("Envoyer").performClick()
+        wait("Plus court"); shot("enquete")
+    }
+    @Test fun questSteps() {
+        rule.setContent { Frame { Column(Modifier.padding(18.dp)) { QuestCard(listOf(fr.minot.web.QuestStep("Prix du vélo électrique 2026", true, 3), fr.minot.web.QuestStep("Avis vélo électrique", true, 2), fr.minot.web.QuestStep("Limites batterie vélo"), fr.minot.web.QuestStep("Vélo ou scooter"), fr.minot.web.QuestStep("Rédiger le rapport"))) } } }
+        rule.onNodeWithText("5 pages lues").assertIsDisplayed(); shot("enquete-etapes")
+    }
+    @Test fun textFromAnotherAppWaitsInTheDraft() {
+        var incoming by androidx.compose.runtime.mutableStateOf<Incoming?>(Incoming.Text("La réunion est décalée à jeudi, 14 h."))
+        rule.setContent { MinotApp(incoming) { incoming = null } }
+        wait("Répondre"); shot("texte-partage"); assertEquals(0, app.fake.requests.size)
+        rule.onNodeWithText("Répondre").performClick(); wait("Réponse numéro 1.")
+        assertTrue(app.fake.requests.single().prompt.contains("La réunion est décalée"))
+    }
+    @Test fun liveNotificationLooksLikeMinot() {
+        val sheet = Bitmap.createBitmap(1000, 200, Bitmap.Config.ARGB_8888); val canvas = android.graphics.Canvas(sheet)
+        fr.minot.live.Stage.entries.forEachIndexed { i, s -> canvas.drawBitmap(fr.minot.live.portrait(s.mood, 1.4f), i * 200f, 4f, null) }
+        File("build/screens").mkdirs(); File("build/screens/notification.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    @Test fun homeWithHistory() {
+        app.history.save(fr.minot.memory.ThreadData(5, listOf(fr.minot.memory.ChatMessage(6, "Où manger à Marseille ce soir ?", true), fr.minot.memory.ChatMessage(7, "Au Vieux-Port.", false)), updated = System.currentTimeMillis()))
+        rule.setContent { MinotApp() }
+        wait("Où manger à Marseille"); shot("accueil-reprise")
     }
     @Test fun windowSizes() {
         rule.setContent { Frame { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier) { WindowChoice(16_384, 32_000, true) {}; androidx.compose.material3.Text(windowAdvice(16_384, 16_384, 0)) } } }

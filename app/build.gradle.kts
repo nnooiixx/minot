@@ -18,8 +18,8 @@ android {
         // Bêtas et version stable sont la même application : chacune remplace la précédente et garde ses données.
         // La stable (99) passe après toutes les bêtas du même numéro.
         val beta = providers.gradleProperty("minot.beta").orNull?.toInt()?.also { require(it in 1..98) }
-        versionCode = 15 * 100 + (beta ?: 99)
-        versionName = "0.11.1"
+        versionCode = 16 * 100 + (beta ?: 99)
+        versionName = "0.12.0"
         if (beta != null) versionNameSuffix = "-beta.$beta"
         // Réservé aux essais Debug, installés à part.
         providers.gradleProperty("minot.suffix").orNull?.takeIf { it.isNotBlank() }?.let { applicationIdSuffix = it }

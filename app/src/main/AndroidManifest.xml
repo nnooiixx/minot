@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -76,6 +77,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
+            <!-- « Demander à Minot » dans le menu d’un texte sélectionné, partout sur le téléphone. -->
+            <intent-filter android:label="Demander à Minot">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- Widget et raccourcis uniquement : ces actions ouvrent le micro ou l’appareil photo. -->
@@ -90,12 +97,23 @@
             android:foregroundServiceType="dataSync" />
 
         <service
-            android:name=".ai.ReadingService"
+            android:name=".live.LiveService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Lecture d’un long document par le modèle local, à la demande de l’utilisateur" />
+                android:value="Réponse du modèle local en cours, demandée par l’utilisateur, avec son avancement" />
+        </service>
+
+        <service
+            android:name=".live.VoiceTile"
+            android:exported="true"
+            android:icon="@drawable/ic_notice"
+            android:label="Parler à Minot"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
 
         <!-- Assistant du téléphone. Les permissions BIND_* réservent ces services à Android. -->

@@ -73,6 +73,14 @@ Le widget et les raccourcis passent par un alias non exporté : une autre applic
 
 Un modèle de plus de 1,9 Go reçoit la consigne de répondre `RECHERCHE: mots` quand il a besoin d’Internet. `ChatViewModel` retient cette ligne, `WebReader` cherche, puis le modèle répond dans la même conversation, avec deux recherches au plus. Méthode rapide : Brave si une clé existe, Exa, Parallel, puis le téléphone. Méthode locale : `HiddenBrowser` ouvre DuckDuckGo puis Qwant dans une WebView sans affichage et s’arrête si le moteur demande une vérification. Wikipédia passe en dernier, avec un contrôle de sujet plus strict.
 
+## Enquête, météo et mini-applications
+
+`web/Quest.kt` : le modèle propose quatre recherches, `WebReader` les lance l’une après l’autre, puis un seul appel rédige le rapport à partir de dix sites au plus. `web/Weather.kt` reconnaît une question de météo par des règles et répond sans modèle : Open-Meteo d’abord, MET Norway si le premier refuse. La carte est enregistrée en JSON dans `ChatMessage.card`. En cas de doute ou d’échec, la recherche ordinaire prend le relais. `ai/MiniApps.kt` détecte une demande d’application et enferme le HTML produit : politique de sécurité sans réseau, WebView sans fichiers, sans pont JavaScript.
+
+## Suivi en direct (`live/`)
+
+`liveStatus` traduit l’état de la discussion en étape, texte et avancement. `LiveService` les affiche dans une notification de premier plan (style de progression et demande de mise en avant à partir d’Android 16) et garde le processeur éveillé. Une discussion privée n’y montre que l’étape.
+
 ## Vision du modèle long
 
 Le module `mmproj` est un modèle de rôle `EYES`, téléchargé et supprimé avec son modèle. `nativeImage` l’ouvre le temps de lire une photo, ajoute environ 270 jetons au contexte, puis libère sa mémoire.

@@ -60,6 +60,8 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
         }.sortedWith(compareByDescending<ModelUiState>{it.selected}.thenByDescending{it.downloaded}
             .thenBy { it.model.experimental }.thenBy { it.model.sizeBytes })
     }
+    val device=LocalContext.current
+    val wise=remember { advised(android.app.ActivityManager.MemoryInfo().also { device.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }.totalMem) }
     LaunchedEffect(query,tab) {list.scrollToItem(0)}
     Column {
         Bar("Modèles",back) {
@@ -83,6 +85,16 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
                     else "Hugging Face  /  "+shown.size)
                 Spacer(Modifier.height(6.dp))
             }
+            if(tab==0 && query.isBlank()) shown.firstOrNull { it.model.id==wise }?.takeIf { !it.downloaded }?.let { best -> item(key="conseil") {
+                Column(Modifier.padding(bottom=12.dp).fillMaxWidth().tile(colors.surfaceContainer,Leaf) { show(best.model.id) }.padding(15.dp)) {
+                    Caption("Conseillé pour ton téléphone",colors.primary)
+                    Row(Modifier.padding(top=9.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Pixel(best.model.picture(),Modifier.size(44.dp))
+                        Column(Modifier.weight(1f).padding(horizontal=13.dp)) { Text(best.model.name,style=fonts.titleLarge);Text("Le meilleur équilibre selon ta mémoire · "+formatBytes(best.model.sizeBytes),style=fonts.bodySmall,color=colors.onSurfaceVariant) }
+                        Mark(Glyph.NEXT,colors.outline,15.dp)
+                    }
+                }
+            } }
             if(shown.isEmpty())item {
                 Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Mascot(Modifier.size(120.dp),Mood.SEARCHING)

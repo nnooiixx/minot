@@ -18,6 +18,12 @@ class EnginesTest {
         assertFalse(paceFor(Vitals(thermal = 2), 8).background)
         assertTrue(paceFor(Vitals(thermal = 3), 8).maxOutputTokens < normal.maxOutputTokens)
         assertFalse(paceFor(Vitals(thermal = 4), 8).allowed)
+        // La puce se bride, mais le téléphone n’est pas chaud : rien ne change.
+        assertEquals(normal, paceFor(Vitals(thermal = 2, degrees = 33f), 8))
+        assertTrue(paceFor(Vitals(thermal = 3, degrees = 34f), 8).smooth)
+        assertFalse(paceFor(Vitals(thermal = 3, degrees = 40f), 8).smooth)
+        assertEquals(3, Vitals(thermal = 0, degrees = 47f).heat); assertFalse(paceFor(Vitals(thermal = 4, degrees = 30f), 8).allowed)
+        assertEquals("33 °C · Normale", Vitals(thermal = 2, degrees = 33f).warmth)
         assertNotNull(paceFor(Vitals(battery = 10), 8).notice)
         assertNull(paceFor(Vitals(battery = 10, charging = true), 8).notice)
         assertEquals(2, paceFor(Vitals(), 2).threads)
