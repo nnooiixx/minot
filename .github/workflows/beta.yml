@@ -72,8 +72,15 @@ jobs:
         if: steps.version.outputs.tag
         run: |
           set -euo pipefail
-          bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:testDebugUnitTest :app:assembleRelease \
-            -Pminot.suffix="${{ steps.version.outputs.suffix }}" -Pminot.label="${{ steps.version.outputs.title }}"
+          # Seul un refus temporaire du dépôt de bibliothèques est réessayé. Un test en échec arrête tout.
+          for attempt in 1 2 3 4; do
+            if bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:testDebugUnitTest :app:assembleRelease \
+              -Pminot.suffix="${{ steps.version.outputs.suffix }}" -Pminot.label="${{ steps.version.outputs.title }}" 2>&1 | tee "$RUNNER_TEMP/build.log"
+            then exit 0; fi
+            if [[ "$attempt" == 4 ]] || ! grep -qE 'Received status code (429|50[0-9]) from server' "$RUNNER_TEMP/build.log"; then exit 1; fi
+            echo "Bibliothèque momentanément indisponible : nouvel essai dans $((attempt * 60)) s."
+            sleep $((attempt * 60))
+          done
 
       - name: Signer avec une clé de test et vérifier
         if: steps.version.outputs.tag
