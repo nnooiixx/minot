@@ -76,7 +76,7 @@ class WindowTest {
         val asked = app.fake.requests.last()
         assertTrue(asked.prompt.contains("4827") && asked.prompt.endsWith("Quel est le code du portail de Lucie ?"))
         val used = roughTokens(asked.system) + roughTokens(asked.prompt) + asked.history.sumOf { roughTokens(it.text) } + asked.maxOutputTokens
-        assertTrue("$used", used <= 4096)
+        assertTrue("$used = ${roughTokens(asked.system)} ${roughTokens(asked.prompt)} ${asked.history.size} ${asked.maxOutputTokens}", used <= 4096)
         // Tout tient dans une grande fenêtre : aucun rappel, mais l’historique entier.
         app.fake.window = 16_384
         say("Quel est le code du portail de Lucie, déjà ?")
@@ -123,7 +123,7 @@ class WindowTest {
         roomsFor(131_072, true).let { assertTrue(it.reading > 190_000); assertTrue(it.reading / 3 + it.echo / 3 + it.summary / 3 + it.facts / 3 < 131_072 * 3 / 4) }
         roomsFor(131_072, false).let { assertEquals(24_000, it.reading); assertEquals(150_000, it.whole) }; roomsFor(16_384, false).let { assertEquals(it.reading, it.whole) }
         val long = MinotModelCatalog.seed.filter { it.fileName.endsWith(".gguf") }
-        assertEquals(2, long.size); assertTrue(long.none { it.vision } && long.all { it.repoId !in MinotModelCatalog.conversationRepoIds })
+        assertEquals(4, long.size); assertTrue(long.filter { it.role == ModelRole.CONVERSATION }.let { all -> all.size == 2 && all.all { it.vision && MinotModelCatalog.eyesOf(it) in long } } && long.all { it.repoId !in MinotModelCatalog.conversationRepoIds })
     }
 
     @Test fun theLongEnginePicksARouteThatFits() {
@@ -152,6 +152,7 @@ class WindowTest {
         override fun size(handle: Long) = handle.toInt()
         override fun tokens(handle: Long, text: ByteArray, special: Boolean) = IntArray(String(text).split(' ').size) { String(text).hashCode() }
         override fun read(handle: Long, tokens: IntArray, from: Int): Int { used += tokens.size - from; return tokens.size - from }
+        override fun image(handle: Long, eyes: String, image: ByteArray, threads: Int) = 258
         override fun next(handle: Long, greedy: Boolean): ByteArray? { if (dieAt.firstOrNull() == place) { dieAt.removeAt(0); die() }; return words.getOrNull(place++)?.let { "$it ".toByteArray() } }
         override fun mark(handle: Long) = 1
         override fun forget(handle: Long, mark: Int) {}

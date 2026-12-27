@@ -52,7 +52,7 @@ class WebTest {
             <a class="result-link" href="https://three.org">Trois</a>
             <a class="result__a" href="https://four.org">Quatre</a>
             """,searchPage("Test").toString())
-        assertEquals(listOf("one.org","two.org","three.org"),results(doc).map {it.host})
+        assertEquals(listOf("one.org","two.org","three.org","four.org"),results(doc).map {it.host})
     }
 
     @Test fun onlyUsefulVisibleTextIsPresented() {
@@ -128,6 +128,52 @@ class WebTest {
         for(q in listOf("Traduis « la météo est belle » en anglais","Écris un poème sur l'actualité","Explique la photosynthèse","Que s'est-il passé en 1789 ?","Bonjour !")) assertFalse(q,needsWeb(q,2026))
         assertEquals("la recette du pistou",searchTerms("Cherche sur Internet la recette du pistou"))
         assertEquals("horaires du Mucem",searchTerms("Peux-tu chercher horaires du Mucem en ligne").removePrefix("Peux-tu chercher "))
+    }
+
+    @Test fun theModelAsksForASearch() {
+        assertEquals("texte NIS2 France",wished("RECHERCHE: texte NIS2 France"))
+        assertEquals("météo Lyon",wished("Je regarde.\n**RECHERCHE :** « météo Lyon »\nIl fait beau."))
+        assertNull(wished("Ta recherche avance bien : bravo"))
+        for(start in listOf("","RE","RECHERCHE","RECHERCHE: mé"," **Recherche :")) assertTrue(start,maybeWish(start))
+        for(start in listOf("Oui","Rennes","Recherche et développement")) assertFalse(start,maybeWish(start))
+        assertFalse(wishDone("RECHERCHE: météo")); assertTrue(wishDone("RECHERCHE: météo\nIl"))
+    }
+
+    private val exaAnswer="event: message\ndata: "+org.json.JSONObject().put("result",org.json.JSONObject().put("content",org.json.JSONArray().put(org.json.JSONObject().put("type","text").put("text",
+        "Title: Le Parlement adopte NIS 2\nURL: https://www.lemonde.fr/a.html\nPublished: 2026-12-15T15:55:43.000Z\nAuthor: AFP\nHighlights:\n## L’essentiel\nLe Parlement a définitivement adopté mardi 15 décembre un projet de loi sur la cybersécurité.\n\n...\n\n---\n\nTitle: Vide\nURL: https://vide.fr/\nHighlights:\nCourt\n\n---\n\nTitle: Local\nURL: http://192.168.1.1/\nHighlights:\n"+"Texte à ignorer. ".repeat(8)))))+"\n\n"
+    private val parallelAnswer=org.json.JSONObject().put("result",org.json.JSONObject().put("content",org.json.JSONArray().put(org.json.JSONObject().put("text",
+        """{"results":[{"url":"https://silicon.fr/nis2","title":"NIS 2","publish_date":"2026-12-24","excerpts":["La loi a été publiée au Journal officiel le 24 décembre 2026, après le vote du Sénat."]}]}""")))).toString()
+
+    @Test fun fastSearchGivesPassagesWithoutOpeningPages() = runBlocking {
+        val opened=mutableListOf<String>(); var local=false
+        val sent=mutableListOf<Pair<String,String>>()
+        fun reader(down:Boolean)=WebReader(object:WebServices {
+            override val braveKey:String?=null
+            override suspend fun icon(url:okhttp3.HttpUrl):String?=null
+            override suspend fun json(url:okhttp3.HttpUrl,headers:Map<String,String>):String=throw Refused()
+            override suspend fun post(url:okhttp3.HttpUrl,body:String):String { sent+=url.host to body; return if(url.host=="mcp.exa.ai") { if(down) throw Refused(429); exaAnswer } else parallelAnswer }
+        },browser={ page -> opened+=page.host; listOf(publicUrl("https://news.org/")!!) },local={ local }) { u -> opened+=u.host; Jsoup.parse(simple,u.toString()) }
+        val fast=reader(false).read("regarde où en est le texte nis2","texte NIS2 France")
+        assertEquals("www.lemonde.fr".removePrefix("www."),fast.pages.single().host); assertEquals("2026-12-15",fast.pages.single().date)
+        assertTrue(fast.pages.single().excerpt.startsWith("L’essentiel")); assertFalse("---" in fast.pages.single().excerpt)
+        assertTrue(opened.isEmpty()); assertTrue("texte NIS2 France" in sent.single().second && "regarde" !in sent.single().second)
+        assertEquals("silicon.fr",reader(true).read("nis2").pages.single().host)
+        // Méthode locale : aucun intermédiaire.
+        sent.clear(); local=true
+        assertEquals("news.org",reader(false).read("Vieux-Port Marseille").pages.single().host)
+        assertTrue(sent.isEmpty()); assertEquals(listOf("duckduckgo.com","news.org"),opened)
+    }
+
+    @Test fun thePhoneBrowserKeepsOnlyRealResults() {
+        assertEquals(listOf("https://a.org/x","https://b.org/"),outside(listOf("https://duckduckgo.com/y.js?ad=1","https://help.duckduckgo.com/","https://a.org/x","https://www.a.org/y","http://c.org","https://b.org/"),"duckduckgo.com").map { it.toString() })
+        assertEquals(listOf("https://a.org"),HiddenBrowser.decode(org.json.JSONObject.quote("[\"https://a.org\"]")))
+        assertTrue(HiddenBrowser.decode("null").isEmpty())
+    }
+
+    @Test fun wikipediaDoesNotAnswerByAccident() = runBlocking {
+        val fake=Fake(answers=mapOf("fr.wikipedia.org" to """{"query":{"search":[{"title":"Aller"}]}}"""))
+        val result=WebReader(fake) { u -> if(u.host.endsWith("duckduckgo.com")) throw Refused(202) else Jsoup.parse("<title>Aller</title><article><p>"+"Aller est un verbe et une rivière d’Allemagne. ".repeat(3),u.toString()) }.read("aller internet")
+        assertTrue(result.pages.isEmpty())
     }
 
     private class Fake(override val braveKey:String?=null, val answers:Map<String,String>):WebServices {
@@ -221,7 +267,7 @@ class WebTest {
         assertTrue("DuckDuckGo : pas de réponse à temps" in WebReader { throw java.net.SocketTimeoutException() }.read("Marseille").notice!!)
         val fake=Fake(answers=mapOf("fr.wikipedia.org" to """{"query":{"search":[{"title":"Marseille"}]}}"""))
         val late=WebReader(fake) { u -> if(u.host.endsWith("duckduckgo.com")) throw Refused(202) else Jsoup.parse(simple,u.toString()) }
-        assertTrue("informations du jour" in late.read("météo Marseille").notice!!)
+        assertTrue("informations du jour" in late.read("Vieux-Port Marseille en ce moment").notice!!)
         assertFalse("informations du jour" in late.read("Vieux-Port Marseille").notice!!)
         assertEquals("maire Marseille",encyclopediaTerms("Qui est le maire de Marseille ?"))
     }

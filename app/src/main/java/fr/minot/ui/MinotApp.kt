@@ -179,7 +179,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                     if(!model.downloaded && !model.downloading) fetch(model.model)
                                 }
                                 curtain=::home
-                            }) { browse(0) }
+                            },{ mode,finder -> app.settings.update { it.copy(web=mode,finder=finder) } }) { browse(0) }
                             Page.Chat -> ChatPage(
                                 chat,if(calling.error!=null) chatState.copy(error=calling.error) else chatState,voice,mic,active,dictation,
                                 drafts[id].orEmpty(),{call.dismiss();drafts[id]=it},online,{online=it},

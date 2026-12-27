@@ -54,7 +54,7 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
                 0 -> model.role==ModelRole.CONVERSATION
                 1 -> model.role==ModelRole.TRANSCRIPTION
                 3 -> model.vision
-                else -> it.downloaded || it.downloading || it.downloadedBytes>0
+                else -> model.role!=ModelRole.EYES && (it.downloaded || it.downloading || it.downloadedBytes>0)
             }
             matches && (model.name+" "+model.repoId).contains(query.trim(),ignoreCase=true)
         }.sortedWith(compareByDescending<ModelUiState>{it.selected}.thenByDescending{it.downloaded}

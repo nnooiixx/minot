@@ -80,5 +80,6 @@ class ModelManager(context: Context) {
     private fun selectionKey(role: ModelRole): String = "selected_${role.name}"
 
     private fun defaultId(role: ModelRole): String =
-        when (role) { ModelRole.TRANSCRIPTION -> "whisper-tiny"; ModelRole.CONVERSATION -> "qwen-06b"; ModelRole.MEANING -> MinotModelCatalog.meaning.id }
+        when (role) { ModelRole.TRANSCRIPTION -> "whisper-tiny"; ModelRole.CONVERSATION -> "qwen-06b"; ModelRole.MEANING -> MinotModelCatalog.meaning.id
+            ModelRole.EYES -> "gemma4-e4b-128k-vue" }
 }

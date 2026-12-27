@@ -219,7 +219,7 @@ class ScreensTest {
         assertEquals(Mood.entries.size, seen.distinct().size)
     }
 
-    @Test fun introductionInThreeSteps() {
+    @Test fun introductionInFourSteps() {
         app.settings.preferences.edit().putBoolean("introduced", false).commit()
         rule.setContent { MinotApp() }
         wait("Salut, moi c’est Minot."); shot("intro-1")
@@ -228,6 +228,10 @@ class ScreensTest {
         wait("Quel cerveau je prends ?"); shot("intro-2")
         rule.onNodeWithText("Léger").performScrollTo().performClick()
         rule.onNodeWithText("Continuer").performClick()
+        wait("Et pour chercher sur Internet ?"); shot("intro-recherche")
+        rule.onNodeWithText("Sur le téléphone").performScrollTo().performClick()
+        rule.onNodeWithText("Continuer").performClick()
+        assertEquals(fr.minot.WebMode.AUTO to fr.minot.Finder.PHONE, app.settings.options.value.let { it.web to it.finder })
         wait("Ce qui est à toi reste ici."); shot("intro-3")
         rule.onNodeWithText("Commencer").performClick()
         wait("On parle de quoi ?"); shot("accueil-prenom")

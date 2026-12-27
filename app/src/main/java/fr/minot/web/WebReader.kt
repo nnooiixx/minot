@@ -3,6 +3,8 @@ package fr.minot.web
 import fr.minot.docs.Pages
 import kotlinx.coroutines.*
 import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.io.ByteArrayInputStream
@@ -22,6 +24,7 @@ internal class Refused(val code:Int?=null) : IOException("Page indisponible")
 internal fun why(e:Exception):String = when {
     e is Refused && e.code in listOf(404,410) -> "cette page n’existe pas"
     e is Refused && e.code!=null && e.code>=500 -> "le site est en panne (erreur ${e.code})"
+    e is Refused && e.code==429 -> "trop de recherches en peu de temps"
     e is Refused -> "le site refuse la lecture automatique"+(e.code?.let { " (réponse $it)" } ?: "")
     e is UnknownHostException -> "adresse introuvable ou connexion absente"
     e is java.io.InterruptedIOException -> "pas de réponse à temps"
@@ -33,6 +36,8 @@ internal fun why(e:Exception):String = when {
 /** Services qui ne renvoient pas une page HTML : API de recherche et icônes. */
 internal interface WebServices {
     suspend fun json(url:HttpUrl, headers:Map<String,String> = emptyMap()):String
+    /** Envoie [body] en JSON et renvoie la réponse. */
+    suspend fun post(url:HttpUrl, body:String):String = throw IOException("Service indisponible")
     /** Icône en base64, ou null. */
     suspend fun icon(url:HttpUrl):String?
     val braveKey:String?
@@ -41,20 +46,36 @@ internal interface WebServices {
 internal class WebReader(
     private val services:WebServices?,
     private val clock:()->Long = System::currentTimeMillis,
+    private val browser:Browser? = null,
+    /** Vrai : la recherche se fait seulement depuis le téléphone, sans service intermédiaire. */
+    private val local:()->Boolean = { false },
     private val request:suspend (HttpUrl)->Document,
 ) {
     constructor(request:suspend (HttpUrl)->Document) : this(null, request=request)
     constructor(http:HttpPages = HttpPages()) : this(http, request={ http.fetch(it) })
+    constructor(http:HttpPages, browser:Browser, local:()->Boolean) : this(http, browser=browser, local=local, request={ http.fetch(it) })
 
-    private class Engine(val name:String, val search:suspend (String)->List<HttpUrl>)
+    /** Un moteur donne des liens à lire, ou directement les passages utiles. */
+    private class Engine(val name:String, val passages:(suspend (String)->List<Source>)?=null, val search:suspend (String)->List<HttpUrl> = { emptyList() })
     /** Un moteur qui bloque est laissé tranquille dix minutes. */
     private val resting=java.util.concurrent.ConcurrentHashMap<String,Long>()
 
     private fun engines():List<Engine> = buildList {
         val api=services
-        api?.braveKey?.let { key -> add(Engine("Brave") { q -> bravePages(api.json(braveSearch(q),mapOf("X-Subscription-Token" to key))) }) }
-        add(Engine("DuckDuckGo") { q -> found(request(searchPage(q))) })
-        add(Engine("DuckDuckGo Lite") { q -> found(request(litePage(q))) })
+        if(!local() && api!=null) {
+            api.braveKey?.let { key -> add(Engine("Brave") { q -> bravePages(api.json(braveSearch(q),mapOf("X-Subscription-Token" to key))) }) }
+            add(Engine("Exa",{ q -> exaSources(api.post(exa,exaCall(q))) }))
+            add(Engine("Parallel",{ q -> parallelSources(api.post(parallel,parallelCall(q))) }))
+        }
+        val phone=browser
+        if(phone!=null) {
+            add(Engine("DuckDuckGo") { q -> phone.links(searchPage(q,true)) })
+            add(Engine("Qwant") { q -> phone.links(qwantPage(q)) })
+        }
+        else {
+            add(Engine("DuckDuckGo") { q -> found(request(searchPage(q))) })
+            add(Engine("DuckDuckGo Lite") { q -> found(request(litePage(q))) })
+        }
         if(api!=null) add(Engine("Wikipédia") { q -> wikipediaPages(api.json(wikipediaSearch(encyclopediaTerms(q)))) })
     }
 
@@ -63,8 +84,9 @@ internal class WebReader(
         return results(doc)
     }
 
-    suspend fun read(input:String, report:(String)->Unit={}): ReadResult = withContext(Dispatchers.IO) {
-        when(val route=plan(input)) {
+    /** [query] : mots choisis par le modèle, à la place de ceux de l’utilisateur. */
+    suspend fun read(input:String, query:String?=null, report:(String)->Unit={}): ReadResult = withContext(Dispatchers.IO) {
+        when(val route=if(query!=null) WebPlan.Search(query) else plan(input)) {
             is WebPlan.Invalid -> ReadResult(emptyList(),route.reason)
             is WebPlan.Pages -> {
                 val failures=java.util.concurrent.ConcurrentHashMap<String,String>()
@@ -86,21 +108,32 @@ internal class WebReader(
         for(engine in engines()) {
             if((resting[engine.name] ?: 0L)>clock()) { failures[engine.name]="en pause après un refus"; continue }
             report("Recherche avec "+engine.name+"…")
-            val links=try { engine.search(query) }
+            var ready=emptyList<Source>()
+            val links=try { engine.passages?.let { ready=dress(it(query).distinctBy(Source::host).take(5)) }; engine.search(query) }
                 catch(c:CancellationException) { throw c }
-                catch(e:Refused) { resting[engine.name]=clock()+REST; failures[engine.name]=why(e); emptyList() }
+                catch(e:Refused) { resting[engine.name]=clock()+(if(e.code==429) 60_000L else REST); failures[engine.name]=why(e); emptyList() }
                 catch(e:Exception) { failures[engine.name]=why(e); emptyList() }
+            if(ready.isNotEmpty()) return ReadResult(ready)
             tried+=links.size
-            val sources=pages(links,query,report).filter { relevant(it,query) }
+            val wiki=engine.name=="Wikipédia"
+            val sources=pages(links,query,report).filter { relevant(it,query,wiki) }.take(4)
             if(sources.isEmpty()) continue
             val notes=listOfNotNull(
-                if(engine.name=="Wikipédia") "Les autres moteurs n’ont pas répondu : résultats de Wikipédia uniquement."+(if(recent(query)) " Elle ne donne pas les informations du jour." else "") else null,
+                if(wiki) "Les autres moteurs n’ont pas répondu : résultats de Wikipédia uniquement."+(if(recent(query)) " Elle ne donne pas les informations du jour." else "") else null,
                 if(sources.size<links.size) "Certaines pages n’ont pas pu être lues ou ne parlaient pas du sujet." else null)
             return ReadResult(sources,notes.joinToString(" ").ifBlank { null })
         }
         return ReadResult(emptyList(),if(tried>0) "Les pages trouvées ne répondent pas à la question. Essaie d’autres mots ou un lien direct."
             else if(failures.isEmpty()) "Aucun résultat. Essaie d’autres mots."
-            else "Recherche indisponible. "+failures.entries.joinToString(" ; ") { it.key+" : "+it.value }+". Tu peux donner l’adresse d’un site, ou ajouter une clé Brave dans Réglages.")
+            else "Recherche indisponible. "+failures.entries.joinToString(" ; ") { it.key+" : "+it.value }+". Tu peux donner l’adresse d’un site, ou changer de méthode dans Réglages, Web.")
+    }
+
+    /** Ajoute l’icône de chaque site, demandée au site lui-même. Tant pis si elle tarde. */
+    private suspend fun dress(found:List<Source>):List<Source> = coroutineScope {
+        found.map { source -> async {
+            val address=publicUrl("https://"+(publicUrl(source.url)?.host ?: return@async source)+"/favicon.ico") ?: return@async source
+            source.copy(icon=withTimeoutOrNull(1500) { try { services?.icon(address) } catch(c:CancellationException) { throw c } catch(_:Exception) { null } })
+        } }.awaitAll()
     }
 
     private suspend fun pages(links:List<HttpUrl>, question:String, report:(String)->Unit, failures:MutableMap<String,String> = java.util.concurrent.ConcurrentHashMap()):List<Source> = coroutineScope {
@@ -146,6 +179,8 @@ internal class HttpPages(
         override fun lookup(hostname:String):List<java.net.InetAddress> {
             val addresses=reachable(Dns.SYSTEM.lookup(hostname))
             if(addresses.isEmpty())throw UnknownHostException("Adresse non publique")
+            // Exa refuse les accès sans compte en IPv6.
+            if(hostname==exa.host) addresses.filterIsInstance<java.net.Inet4Address>().ifEmpty { null }?.let { return it }
             return addresses
         }
     }
@@ -165,13 +200,13 @@ internal class HttpPages(
 
     private class Payload(val next:String?=null,val bytes:ByteArray=byteArrayOf(),val type:String="",val charset:String?=null)
 
-    private suspend fun get(url:HttpUrl, accept:Set<String>, limit:(String)->Long, strict:(String)->Boolean, headers:Map<String,String> = emptyMap()):Payload =
+    private suspend fun get(url:HttpUrl, accept:Set<String>, limit:(String)->Long, strict:(String)->Boolean, headers:Map<String,String> = emptyMap(), body:String?=null):Payload =
         suspendCancellableCoroutine { continuation ->
         val call=client.newCall(Request.Builder().url(url)
             .header("User-Agent",AGENT)
             .header("Accept-Language","fr-FR,fr;q=0.9,en;q=0.6")
             .header("Accept",accept.joinToString(", "))
-            .apply { headers.forEach { (name,value) -> header(name,value) } }
+            .apply { headers.forEach { (name,value) -> header(name,value) }; if(body!=null) post(body.toRequestBody("application/json".toMediaType())) }
             .build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -225,6 +260,12 @@ internal class HttpPages(
     override suspend fun json(url:HttpUrl, headers:Map<String,String>):String {
         // Une redirection n’est pas suivie : la clé ne quitte jamais le service prévu.
         val payload=get(url,setOf("application/json"),{ 1_000_000L },{ true },headers)
+        if(payload.next!=null) throw IOException("Redirection refusée")
+        return String(payload.bytes)
+    }
+
+    override suspend fun post(url:HttpUrl, body:String):String {
+        val payload=get(url,setOf("application/json","text/event-stream"),{ 1_000_000L },{ true },body=body)
         if(payload.next!=null) throw IOException("Redirection refusée")
         return String(payload.bytes)
     }

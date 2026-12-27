@@ -14,6 +14,8 @@ import java.util.concurrent.Executors
 /** Modèle au format GGUF, lu par llama.cpp : le seul moteur qui tient 128 000 jetons dans la mémoire d’un téléphone. */
 internal val AiModel.long: Boolean get() = fileName.endsWith(".gguf")
 internal const val LONG_MOST = 131_072
+/** Place réservée pour une photo : 280 jetons au plus, avec ses balises. */
+private const val PHOTO_TOKENS = 300
 
 /** Façon d’ouvrir le modèle. [repack] : poids réarrangés en mémoire, plus rapide mais plus gourmand. */
 internal data class LongRoute(val gpu: Boolean, val window: Int, val repack: Boolean = false) {
@@ -98,7 +100,7 @@ class LlamaEngine(
     private fun wanted(model: AiModel) = longWindowFor(choice(), ram)
     override fun contextTokens(model: AiModel) = if (mutable.value.modelId == model.id && window > 0 && asked == wanted(model)) window else wanted(model)
     override fun maxTokens(model: AiModel) = LONG_MOST
-    override fun seesImages(model: AiModel) = false
+    override fun seesImages(model: AiModel) = MinotModelCatalog.eyesOf(model)?.let { manager.isDownloaded(it) && manager.hasValidChecksum(it) } == true
     override fun thinks(model: AiModel) = true
     override fun precision(model: AiModel) = store.precision(model.id)
     override fun remembers(tail: Long, system: String, thinking: Boolean, document: String) =
@@ -177,7 +179,7 @@ class LlamaEngine(
             try {
                 while (true) {
                     val h = prepare(model)
-                    try { answer(h, request, written); break } catch (error: LongLost) {
+                    try { answer(h, model, request, written); break } catch (error: LongLost) {
                         route?.let { blame(model, it, error) }
                         shut()
                         if (++losses > 4) throw IllegalStateException("Le téléphone manque de mémoire pour ce modèle. Ferme les autres applications puis réessaie.", error)
@@ -187,14 +189,16 @@ class LlamaEngine(
         }
     }.buffer(kotlinx.coroutines.channels.Channel.UNLIMITED).flowOn(worker)
 
-    private suspend fun kotlinx.coroutines.channels.ProducerScope<String>.answer(h: Long, request: ChatRequest, written: StringBuilder) {
+    private suspend fun kotlinx.coroutines.channels.ProducerScope<String>.answer(h: Long, model: AiModel, request: ChatRequest, written: StringBuilder) {
         var clean = false
         try {
             val resumed = written.toString()
             val thinks = request.thinking > 0 && resumed.isEmpty()
-            val ask = listOf(GemmaTurns.USER, request.prompt.trim(), GemmaTurns.END + GemmaTurns.MODEL, resumed)
+            val seen = request.images.size
+            // Les photos se placent entre le début du message et la question.
+            val ask = listOf(if (seen == 0) GemmaTurns.USER else "", request.prompt.trim(), GemmaTurns.END + GemmaTurns.MODEL, resumed)
             val question = tokens(h, ask)
-            val room = minOf(request.maxOutputTokens + request.thinking, window / 4)
+            val room = minOf(request.maxOutputTokens + request.thinking, window / 4) + seen * PHOTO_TOKENS
             var known = live?.takeIf { it.system == request.system && it.thinks == thinks }
             if (known != null && request.tail !in known.tails) {
                 // Nouvel essai : on revient au début de l’échange concerné.
@@ -224,6 +228,11 @@ class LlamaEngine(
             val answer = StringBuilder()
             var said = false
             try {
+                if (seen > 0) {
+                    val eyes = manager.file(checkNotNull(MinotModelCatalog.eyesOf(model))).absolutePath
+                    feed(h, GemmaTurns.USER)
+                    request.images.forEach { currentCoroutineContext().ensureActive(); port.image(h, eyes, it, care.pace.threads) }
+                }
                 val base = port.used(h)
                 read(h, question) { done, all -> if (all > 1500) request.onRead(base + done, base + all) }
                 val start = if (thinks) Mark(port.mark(h), port.used(h), emptySet()) else null

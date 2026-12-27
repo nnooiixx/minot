@@ -90,6 +90,33 @@ class ConversationTest {
         assertTrue(app.fake.requests.last().prompt.contains("Compare les sources"))
     }
 
+    @Test fun theModelSearchesByItselfThenAnswers() {
+        app.install("gemma4-e4b"); app.settings.update { it.copy(web = WebMode.AUTO) }
+        app.fake.answer = { r -> if ("Voici ce que tu as trouvé" in r.prompt) listOf("Du soleil [1].") else if ("vélo" in r.prompt) listOf("RECH", "ERCHE: météo", " Marseille demain\n", "Il pleut.") else listOf("Avec ", "plaisir.") }
+        assertTrue(chat.send("Je peux prendre mon vélo demain ?")); until("recherche") { !chat.state.value.busy }
+        val (question, answer) = chat.state.value.current.messages
+        assertEquals("Du soleil [1].", answer.text); assertEquals(2, question.sources.size)
+        assertTrue(question.notice!!.contains("météo Marseille demain")); assertTrue(app.visited.first().contains("q=m%C3%A9t%C3%A9o%20Marseille%20demain"))
+        val (first, second) = app.fake.requests
+        assertEquals(first.reply, second.tail); assertEquals(second.reply, answer.id); assertEquals("RECHERCHE: météo Marseille demain", second.history.last().text)
+        assertTrue("Tu peux aller sur Internet" in first.system)
+        // Une réponse directe garde le numéro connu du moteur : la discussion n’est pas relue.
+        assertTrue(chat.send("Merci")); until("merci") { !chat.state.value.busy }
+        assertEquals(app.fake.requests.last().reply, chat.state.value.current.messages.last().id); assertEquals(answer.id, app.fake.requests.last().tail)
+    }
+
+    @Test fun theModelAsksBeforeSearching() {
+        app.install("gemma4-e4b"); app.settings.update { it.copy(web = WebMode.ASK) }
+        app.fake.answer = { r -> if ("Voici ce que tu as trouvé" in r.prompt) listOf("Du soleil.") else if ("sans chercher" in r.prompt) listOf("Aucune idée.") else listOf("RECHERCHE: météo Marseille") }
+        assertTrue(chat.send("Je peux prendre mon vélo ?")); until("demande") { !chat.state.value.busy }
+        assertEquals("météo Marseille", chat.state.value.ask!!.query); assertTrue(app.visited.isEmpty() && chat.state.value.current.messages.isEmpty())
+        chat.answerAsk(true); until("accord") { !chat.state.value.busy }
+        assertEquals(listOf("Je peux prendre mon vélo ?", "Du soleil."), chat.state.value.current.messages.map { it.text })
+        assertTrue(chat.send("Et mon vélo après-demain ?")); until("demande 2") { !chat.state.value.busy }
+        chat.answerAsk(false); until("refus") { !chat.state.value.busy }
+        assertEquals("Aucune idée.", chat.state.value.current.messages.last().text)
+    }
+
     @Test fun aSpokenYesAllowsTheSearch() {
         assertTrue(chat.send("Quelle est la météo à Marseille ?", oral = true))
         assertTrue(chat.state.value.ask!!.oral)

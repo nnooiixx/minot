@@ -11,6 +11,7 @@ object LlamaNative {
     external fun nativeSize(handle: Long): Int
     external fun nativeTokens(handle: Long, text: ByteArray, special: Boolean): IntArray
     external fun nativeRead(handle: Long, tokens: IntArray, from: Int): Int
+    external fun nativeImage(handle: Long, eyes: String, image: ByteArray, threads: Int): Int
     external fun nativeNext(handle: Long, greedy: Boolean): ByteArray?
     external fun nativeMark(handle: Long): Int
     external fun nativeForget(handle: Long, mark: Int)

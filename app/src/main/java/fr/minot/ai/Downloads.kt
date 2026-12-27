@@ -38,7 +38,10 @@ class Downloads(private val app: MinotApplication, private val fetch: suspend (A
     private val mutable = MutableStateFlow<Map<String, Transfer>>(emptyMap())
     val state = mutable.asStateFlow()
 
-    fun start(model: AiModel) = begin(model, !unmetered())
+    fun start(model: AiModel) {
+        begin(model, !unmetered())
+        MinotModelCatalog.eyesOf(model)?.takeUnless(app.modelManager::isDownloaded)?.let { begin(it, !unmetered()) }
+    }
 
     @Synchronized private fun begin(model: AiModel, mobile: Boolean) {
         if (jobs[model.id]?.isActive == true) return
@@ -82,7 +85,7 @@ class Downloads(private val app: MinotApplication, private val fetch: suspend (A
         }
     }
 
-    fun pause(id: String) { saved.edit { remove(id) }; jobs[id]?.cancel() }
+    fun pause(id: String) { for (one in listOf(id, "$id-vue")) { saved.edit { remove(one) }; jobs[one]?.cancel() } }
     fun pauseAll() = jobs.keys.forEach(::pause)
     fun forget(id: String) = mutable.update { it - id }
 

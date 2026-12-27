@@ -68,3 +68,11 @@ Le widget et les raccourcis passent par un alias non exporté : une autre applic
 ## Moteur long isolé
 
 `LongService` héberge llama.cpp dans le processus `:long`. `RemoteLlama` lui parle par Binder, surveille chaque appel et lève `LongLost` si le processus meurt ou se bloque. Avant de disparaître, le code natif écrit la cause dans `moteur-long.txt`. `longRoutes` classe les façons d’ouvrir le modèle selon la mémoire libre : GPU, processeur rapide, processeur économe, puis fenêtres plus petites. `LlamaEngine` écarte la route fautive et reprend la réponse. Fermer le moteur arrête le processus, ce qui rend toute la mémoire.
+
+## Recherche décidée par le modèle
+
+Un modèle de plus de 1,9 Go reçoit la consigne de répondre `RECHERCHE: mots` quand il a besoin d’Internet. `ChatViewModel` retient cette ligne, `WebReader` cherche, puis le modèle répond dans la même conversation, avec deux recherches au plus. Méthode rapide : Brave si une clé existe, Exa, Parallel, puis le téléphone. Méthode locale : `HiddenBrowser` ouvre DuckDuckGo puis Qwant dans une WebView sans affichage et s’arrête si le moteur demande une vérification. Wikipédia passe en dernier, avec un contrôle de sujet plus strict.
+
+## Vision du modèle long
+
+Le module `mmproj` est un modèle de rôle `EYES`, téléchargé et supprimé avec son modèle. `nativeImage` l’ouvre le temps de lire une photo, ajoute environ 270 jetons au contexte, puis libère sa mémoire.

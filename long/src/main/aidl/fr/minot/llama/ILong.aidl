@@ -13,6 +13,7 @@ interface ILong {
     int count(long handle, boolean special);
     int[] take(int from, int count);
     int read(long handle, in int[] tokens);
+    int image(long handle, String eyes, int threads);
     byte[] next(long handle, boolean greedy);
     int mark(long handle);
     void forget(long handle, int mark);

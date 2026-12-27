@@ -3,6 +3,8 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <csignal>
+#include <cstdio>
+#include <ucontext.h>
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
@@ -15,6 +17,8 @@
 #include <vector>
 #include "llama.h"
 #include "ggml-backend.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 
 namespace {
 
@@ -166,6 +170,7 @@ NATIVE(void, nativeGuard)(JNIEnv *env, jobject, jstring path) {
 NATIVE(jstring, nativeInit)(JNIEnv *env, jobject, jstring folder, jboolean gpu) {
     GUARDED
     llama_log_set(keep_errors, nullptr);
+    mtmd_helper_log_set(keep_errors, nullptr);
     const char *path = env->GetStringUTFChars(folder, nullptr);
     const std::string root = path;
     env->ReleaseStringUTFChars(folder, path);
@@ -261,6 +266,41 @@ NATIVE(jint, nativeRead)(JNIEnv *env, jobject, jlong handle, jintArray tokens, j
     if (feed(s, part.data(), count) != 0) { fail(env, "Lecture impossible"); return -1; }
     return count;
     OTHERWISE(-1, "Lecture impossible")
+}
+
+/**
+ * Regarde une image et l’ajoute au contexte. Renvoie le nombre de jetons occupés.
+ * Le module de vision ne reste en mémoire que pendant la lecture.
+ */
+NATIVE(jint, nativeImage)(JNIEnv *env, jobject, jlong handle, jstring eyes, jbyteArray image, jint threads) {
+    GUARDED
+    auto &s = *at(handle);
+    std::vector<unsigned char> raw(env->GetArrayLength(image));
+    env->GetByteArrayRegion(image, 0, (jsize) raw.size(), reinterpret_cast<jbyte *>(raw.data()));
+    auto params = mtmd_context_params_default();
+    params.use_gpu = false;
+    params.print_timings = false;
+    params.n_threads = threads;
+    params.warmup = false;
+    const char *path = env->GetStringUTFChars(eyes, nullptr);
+    std::unique_ptr<mtmd_context, decltype(&mtmd_free)> sight(mtmd_init_from_file(path, s.model, params), mtmd_free);
+    env->ReleaseStringUTFChars(eyes, path);
+    if (!sight || !mtmd_support_vision(sight.get())) { fail(env, "Vision indisponible"); return -1; }
+    std::unique_ptr<mtmd_bitmap, decltype(&mtmd_bitmap_free)> picture(
+        mtmd_helper_bitmap_init_from_buf(sight.get(), raw.data(), raw.size(), false, mtmd_helper_init_opt_default()).bitmap, mtmd_bitmap_free);
+    if (!picture) { fail(env, "Image illisible"); return -1; }
+    const char *marker = mtmd_default_marker();
+    const mtmd_input_text text{marker, strlen(marker), false, true};
+    std::unique_ptr<mtmd_input_chunks, decltype(&mtmd_input_chunks_free)> chunks(mtmd_input_chunks_init(), mtmd_input_chunks_free);
+    const mtmd_bitmap *all[] = {picture.get()};
+    if (mtmd_tokenize(sight.get(), chunks.get(), &text, all, 1) != 0) { fail(env, "Image illisible"); return -1; }
+    const llama_pos before = s.position;
+    if (before + mtmd_helper_get_n_pos(chunks.get()) >= (int) llama_n_ctx(s.context)) { fail(env, "Contexte plein"); return -1; }
+    llama_pos after = before;
+    if (mtmd_helper_eval_chunks(sight.get(), s.context, chunks.get(), before, 0, BATCH, false, &after) != 0) { fail(env, "Image illisible"); return -1; }
+    s.position = after;
+    return after - before;
+    OTHERWISE(-1, "Image illisible")
 }
 
 /** Écrit le jeton suivant. Null à la fin de la réponse ou quand le contexte est plein. */

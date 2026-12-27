@@ -35,6 +35,7 @@ class LongService : Service() {
         override fun count(handle: Long, special: Boolean) = run { val all = text.toByteArray(); text.reset(); tokens = LlamaNative.nativeTokens(handle, all, special); tokens.size }
         override fun take(from: Int, count: Int) = run { tokens.copyOfRange(from, minOf(tokens.size, from + count)) }
         override fun read(handle: Long, tokens: IntArray) = run { LlamaNative.nativeRead(handle, tokens, 0) }
+        override fun image(handle: Long, eyes: String, threads: Int) = run { val all = text.toByteArray(); text.reset(); LlamaNative.nativeImage(handle, eyes, all, threads) }
         override fun next(handle: Long, greedy: Boolean) = run { LlamaNative.nativeNext(handle, greedy) }
         override fun mark(handle: Long) = run { LlamaNative.nativeMark(handle) }
         override fun forget(handle: Long, mark: Int) = run { LlamaNative.nativeForget(handle, mark) }

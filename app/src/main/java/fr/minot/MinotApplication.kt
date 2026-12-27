@@ -10,6 +10,7 @@ import fr.minot.docs.pdfPages
 import fr.minot.memory.*
 import fr.minot.search.*
 import fr.minot.voice.CallStats
+import fr.minot.web.HiddenBrowser
 import fr.minot.web.HttpPages
 import fr.minot.web.WebReader
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,7 @@ open class MinotApplication : Application() {
         WebReader(HttpPages({ secrets.get(Secrets.BRAVE) }, { bytes ->
             val copy = File.createTempFile("web", ".pdf", cacheDir)
             try { copy.writeBytes(bytes); pdfPages(this, copy) } finally { copy.delete() }
-        }))
+        }), HiddenBrowser(this)) { settings.options.value.finder == Finder.PHONE }
     }
 
     override fun onTrimMemory(level: Int) {

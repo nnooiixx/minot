@@ -13,6 +13,9 @@ set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 foreach(part COMMON TESTS TOOLS EXAMPLES SERVER APP)
     set(LLAMA_BUILD_${part} OFF CACHE BOOL "" FORCE)
 endforeach()
+# Lecture des images, sans les outils en ligne de commande ni la vidéo.
+set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
+set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
 
 if(ANDROID)
     FetchContent_Declare(opencl_headers
@@ -49,7 +52,7 @@ FetchContent_MakeAvailable(llamacpp)
 
 add_library(minot_llama SHARED minot_llama.cpp)
 target_compile_features(minot_llama PRIVATE cxx_std_17)
-target_link_libraries(minot_llama PRIVATE llama ggml)
+target_link_libraries(minot_llama PRIVATE llama ggml mtmd)
 if(ANDROID)
     add_dependencies(ggml-opencl OpenCL)
     target_link_libraries(minot_llama PRIVATE log)

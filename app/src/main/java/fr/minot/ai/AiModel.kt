@@ -5,6 +5,8 @@ enum class ModelRole {
     CONVERSATION,
     /** Recherche par le sens. */
     MEANING,
+    /** Module de vision d’un autre modèle, téléchargé avec lui. */
+    EYES,
 }
 
 data class AiModel(

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.minot.BuildConfig
 import fr.minot.MinotApplication
+import fr.minot.Finder
 import fr.minot.WebMode
 import fr.minot.assistant.*
 import fr.minot.memory.Secrets
@@ -93,10 +94,16 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                         Choices(WebMode.entries.map { it.label }, options.web.ordinal) { index -> app.settings.update { it.copy(web = WebMode.entries[index]) } }
                         Text(when (options.web) {
                             WebMode.NEVER -> "Minot ne cherche que si tu actives le bouton Web."
-                            WebMode.ASK -> "Si une question demande des informations récentes, Minot te propose de chercher."
-                            WebMode.AUTO -> "Minot cherche sans demander quand une question semble récente. Jamais dans une discussion privée."
+                            WebMode.ASK -> "Quand Minot a besoin d’Internet pour répondre, il te demande d’abord."
+                            WebMode.AUTO -> "Minot décide seul quand chercher. Jamais dans une discussion privée."
                         }, style = fonts.bodyMedium, color = colors.onSurfaceVariant)
-                        Panel { OptionRow(Glyph.LOCK, "Clé Brave Search", "Facultatif : un moteur de plus, plus fiable") { key = Secrets.BRAVE to "Clé Brave Search" } }
+                        Heading("Méthode de recherche")
+                        Choices(Finder.entries.map { it.label }, options.finder.ordinal) { index -> app.settings.update { it.copy(finder = Finder.entries[index]) } }
+                        Text(when (options.finder) {
+                            Finder.FAST -> "Environ une seconde. Les mots cherchés partent chez Exa, sinon Parallel, des moteurs faits pour les IA. Si aucun ne répond, le téléphone prend le relais."
+                            Finder.PHONE -> "Ton téléphone ouvre lui-même DuckDuckGo ou Qwant et lit les pages, sans service entre les deux. Plus lent, et ces moteurs bloquent parfois la recherche automatique."
+                        }, style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+                        if (options.finder == Finder.FAST) Panel { OptionRow(Glyph.LOCK, "Clé Brave Search", "Facultatif : Brave passe alors en premier") { key = Secrets.BRAVE to "Clé Brave Search" } }
                     }
                     Section.ENGINE -> Panel {
                         OptionRow(Glyph.GAUGE, "Performances", "GPU, NPU et test de vitesse", go.bench)
@@ -115,7 +122,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                             OptionRow(Glyph.TURN, "Revoir la présentation", null, go.intro)
                         }
                         Heading("Confidentialité")
-                        Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots à Brave (si tu as une clé), DuckDuckGo ou Wikipédia, puis Minot ouvre les pages trouvées. " +
+                        Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots, choisis par Minot, à Exa ou Parallel (méthode rapide), Brave (si tu as une clé), DuckDuckGo, Qwant ou Wikipédia. Exa et Parallel peuvent conserver les recherches. Minot ouvre aussi certaines pages trouvées. " +
                             "Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
                         Caption("Police Geist, licence SIL OFL 1.1")
                     }

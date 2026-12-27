@@ -172,12 +172,12 @@ class Backups(private val app: MinotApplication) {
     private fun extra(name: String, bytes: ByteArray) = when (name) { "shelf" -> app.shelf.merge(String(bytes)); "reminders" -> app.reminders.merge(String(bytes)); else -> {} }
 
     private fun settings(): String = app.settings.options.value.run {
-        JSONObject().put("theme", theme).put("motion", motion).put("haptics", haptics).put("web", web.name).put("memory", memory)
+        JSONObject().put("theme", theme).put("motion", motion).put("haptics", haptics).put("web", web.name).put("finder", finder.name).put("memory", memory)
             .put("summaries", summaries).put("preload", preload).put("barge", bargeIn).put("rate", rate.toDouble()).put("shelf", shelf).put("actions", actions).put("auto", auto).toString()
     }
     private fun applySettings(raw: String) = JSONObject(raw).let { json -> app.settings.update { now -> now.copy(
         theme = json.optInt("theme", now.theme).coerceIn(0, 3), motion = json.optBoolean("motion", now.motion), haptics = json.optBoolean("haptics", now.haptics),
-        web = WebMode.entries.firstOrNull { it.name == json.optString("web") } ?: now.web, memory = json.optBoolean("memory", now.memory),
+        web = WebMode.entries.firstOrNull { it.name == json.optString("web") } ?: now.web, finder = fr.minot.Finder.entries.firstOrNull { it.name == json.optString("finder") } ?: now.finder, memory = json.optBoolean("memory", now.memory),
         summaries = json.optBoolean("summaries", now.summaries), preload = json.optBoolean("preload", now.preload), bargeIn = json.optBoolean("barge", now.bargeIn),
         shelf = json.optBoolean("shelf", now.shelf), actions = json.optBoolean("actions", now.actions), auto = json.optBoolean("auto", now.auto),
         rate = json.optDouble("rate", now.rate.toDouble()).toFloat().coerceIn(.7f, 1.5f)) } }

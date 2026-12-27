@@ -26,6 +26,8 @@ interface LlamaPort {
     fun tokens(handle: Long, text: ByteArray, special: Boolean): IntArray
     /** Lit au plus un lot. Renvoie le nombre de jetons lus. */
     fun read(handle: Long, tokens: IntArray, from: Int): Int
+    /** Ajoute une image au contexte avec le module de vision [eyes]. Renvoie les jetons occupés. */
+    fun image(handle: Long, eyes: String, image: ByteArray, threads: Int): Int
     fun next(handle: Long, greedy: Boolean): ByteArray?
     fun mark(handle: Long): Int
     fun forget(handle: Long, mark: Int)
@@ -120,6 +122,10 @@ class RemoteLlama(private val context: Context) : LlamaPort {
         return all
     }
     override fun read(handle: Long, tokens: IntArray, from: Int) = call(180) { it.read(handle, tokens.copyOfRange(from, minOf(tokens.size, from + 512))) }
+    override fun image(handle: Long, eyes: String, image: ByteArray, threads: Int): Int {
+        for (from in image.indices step PART) call(30) { it.text(image.copyOfRange(from, minOf(image.size, from + PART))) }
+        return call(240) { it.image(handle, eyes, threads) }
+    }
     override fun next(handle: Long, greedy: Boolean): ByteArray? = call(90) { it.next(handle, greedy) }
     override fun mark(handle: Long) = call(60) { it.mark(handle) }
     override fun forget(handle: Long, mark: Int) = call(30) { it.forget(handle, mark) }

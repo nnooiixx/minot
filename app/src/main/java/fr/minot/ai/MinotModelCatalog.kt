@@ -134,8 +134,10 @@ object MinotModelCatalog {
         ),
         long("gemma4-e4b-128k", "Gemma 4 E4B 128k", "gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_0.gguf",
             4_590_807_392L, "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2", 10_000_000_000L),
+        eyes("gemma4-e4b-128k", "Gemma 4 E4B", "gemma-4-E4B-it-GGUF", "mmproj-gemma-4-E4B-it-Q8_0.gguf", 559_874_848L, "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34"),
         long("gemma4-e2b-128k", "Gemma 4 E2B 128k", "gemma-4-E2B-it-GGUF", "gemma-4-E2B-it-Q4_0.gguf",
             2_841_481_184L, "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52", 7_000_000_000L),
+        eyes("gemma4-e2b-128k", "Gemma 4 E2B", "gemma-4-E2B-it-GGUF", "mmproj-gemma-4-E2B-it-Q8_0.gguf", 557_368_096L, "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"),
         chat(
             "phi4-mini", "Phi-4 Mini", "Phi-4-mini-instruct",
             "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
@@ -214,9 +216,15 @@ object MinotModelCatalog {
 
     private fun long(id: String, name: String, repo: String, fileName: String, size: Long, sha256: String, ram: Long) = AiModel(
         id = id, name = name, fileName = fileName, url = "https://huggingface.co/ggml-org/$repo/resolve/main/$fileName", sizeBytes = size, sha256 = sha256,
-        description = "Très longue mémoire, jusqu’à 128 000 tokens : l’équivalent d’un livre. Fonctionne avec le moteur llama.cpp. Ne voit pas les images.",
+        description = "Très longue mémoire, jusqu’à 128 000 tokens : l’équivalent d’un livre. Lit aussi les photos, grâce à un module de vision de 560 Mo téléchargé avec lui.",
         role = ModelRole.CONVERSATION, format = "GGUF · GPU / CPU", source = "ggml-org/$repo", badge = "128K", repoId = "ggml-org/$repo",
-        recommendedRamBytes = ram, experimental = true,
+        recommendedRamBytes = ram, experimental = true, vision = true,
+    )
+    /** Module de vision séparé de [model], s’il en a un. */
+    fun eyesOf(model: AiModel): AiModel? = seed.firstOrNull { it.role == ModelRole.EYES && it.id == model.id + "-vue" }
+    private fun eyes(owner: String, name: String, repo: String, fileName: String, size: Long, sha256: String) = AiModel(
+        id = "$owner-vue", name = "$name · vision", fileName = fileName, url = "https://huggingface.co/ggml-org/$repo/resolve/main/$fileName", sizeBytes = size, sha256 = sha256,
+        description = "Permet à $name 128k de lire les photos.", role = ModelRole.EYES, format = "GGUF", recommendedRamBytes = 7_000_000_000L, source = "ggml-org/$repo", repoId = "ggml-org/$repo",
     )
 
     private fun chat(
