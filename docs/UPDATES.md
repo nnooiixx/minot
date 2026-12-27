@@ -55,7 +55,13 @@ Chaque changement de `distribution/version.txt`, sur `minot-web-050` ou sur la b
 
 Une bêta possède son propre identifiant : elle s’installe à côté de la version stable et des autres bêtas, sans partager leurs données. À partir de la version 0.8, le réglage **Proposer aussi les bêtas** les ajoute à la mise à jour intégrée. Il est actif par défaut dans les bêtas et inactif dans la version stable. Minot lit alors `releases?per_page=30` et retient la version la plus haute ; à numéro égal, la stable l’emporte. Une version antérieure à la 0.8 ne voit que les versions stables.
 
-## Publier une nouvelle version stable
+## Publier une version stable depuis GitHub
+
+Écris le numéro de la version, déjà présent dans `distribution/version.txt`, dans `distribution/stable.txt`. [`stable.yml`](../.github/workflows/stable.yml) vérifie la clé, lance les tests, compile, signe puis publie `minot-app.apk`. Les applications installées proposent alors la mise à jour. La publication s’arrête si la clé n’est pas celle de `distribution/certificate.sha256` ou si le code de version n’augmente pas.
+
+La clé est dans deux secrets GitHub Actions : `MINOT_KEYSTORE` (fichier `.p12` en base64) et `MINOT_KEYSTORE_PASSWORD`. Toute personne pouvant modifier les workflows du dépôt peut s’en servir : limite les accès en écriture. Garde deux copies de la clé hors de GitHub, qui ne permet pas de la relire.
+
+## Publier une version stable avec une clé hors ligne
 
 La branche `minot-web-050` sépare la compilation de la signature. La clé privée et son mot de passe restent en dehors du dépôt et des serveurs de compilation. Préserve deux sauvegardes sécurisées de la clé. Place le mot de passe dans un gestionnaire séparé. Le certificat public attendu est identifié par [son empreinte SHA-256](../distribution/certificate.sha256).
 

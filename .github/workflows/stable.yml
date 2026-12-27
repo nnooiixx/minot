@@ -1,0 +1,205 @@
+name: Minot • Publier une version stable
+# Écrire un numéro de version dans distribution/stable.txt la publie pour tout le monde : les Minot installés la proposent.
+# La clé vient des secrets MINOT_KEYSTORE (fichier .p12 en base64) et MINOT_KEYSTORE_PASSWORD.
+on:
+  push:
+    branches: [minot-web-050, claude/fervent-gates-chbyto]
+    paths: ["distribution/stable.txt", ".github/workflows/stable.yml"]
+
+permissions:
+  contents: read
+concurrency: minot-stable
+
+jobs:
+  # Contrôle rapide des secrets, avant une longue compilation.
+  key:
+    if: github.repository == 'nnooiixx/minot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Vérifier que la clé est celle de Minot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE: ${{ secrets.MINOT_KEYSTORE }}
+          PASSWORD: ${{ secrets.MINOT_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in KEYSTORE PASSWORD; do
+            if [[ -z "${!name}" ]]; then echo "::error::Secret absent : MINOT_KEYSTORE${name#KEYSTORE}" | sed 's/KEYSTOREPASSWORD/KEYSTORE_PASSWORD/'; exit 1; fi
+          done
+          key="$RUNNER_TEMP/minot.p12"; pass="$RUNNER_TEMP/pass"
+          trap 'rm -f "$key" "$pass"' EXIT
+          printf %s "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$key" || { echo "::error::MINOT_KEYSTORE n’est pas le texte copié depuis la page de conversion."; exit 1; }
+          printf %s "$PASSWORD" | tr -d '\r\n' > "$pass"
+          if ! keytool -list -keystore "$key" -storetype PKCS12 -storepass:file "$pass" > /dev/null 2>&1; then
+            echo "::error::Le mot de passe MINOT_KEYSTORE_PASSWORD n’ouvre pas la clé MINOT_KEYSTORE."; exit 1
+          fi
+          expected=$(gh api "repos/$GITHUB_REPOSITORY/contents/distribution/certificate.sha256?ref=$GITHUB_SHA" --jq .content | base64 -d | tr -d '[:space:]')
+          actual=$(keytool -exportcert -alias minot -keystore "$key" -storetype PKCS12 -storepass:file "$pass" 2> /dev/null | sha256sum | cut -d' ' -f1)
+          if [[ "$actual" != "$expected" ]]; then echo "::error::Cette clé n’est pas celle de Minot 0.5 : Android refuserait la mise à jour."; exit 1; fi
+          echo "La clé et son mot de passe sont corrects." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Vérifier la version demandée
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat distribution/stable.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq "[.[] | select(.ref == \"refs/tags/v$version\")] | length")" != 0 ]]; then
+            echo "La version stable $version est déjà publiée." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test "$version" = "$(cat distribution/version.txt)"
+          grep -F "versionName = \"$version\"" app/build.gradle.kts
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Préparer Android et Java 17
+        if: steps.version.outputs.tag
+        run: |
+          set -eu
+          for pkg in 'platforms;android-37.2' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.31.6'; do
+            dir="$ANDROID_HOME/${pkg%;*}/${pkg#*;}"
+            if [[ ! -f "$dir/package.xml" && ! -f "$dir/source.properties" ]]; then
+              echo "Installation de $pkg"
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$pkg"
+              test -d "$dir"
+            fi
+          done
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Compiler et tester
+        if: steps.version.outputs.tag
+        run: |
+          set -euo pipefail
+          # Seul un refus temporaire du dépôt de bibliothèques est réessayé. Un test en échec arrête tout.
+          for attempt in 1 2 3 4; do
+            if bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+            then exit 0; fi
+            if [[ "$attempt" == 4 ]] || ! grep -qE 'Received status code (429|50[0-9]) from server' "$RUNNER_TEMP/build.log"; then exit 1; fi
+            echo "Bibliothèque momentanément indisponible : nouvel essai dans $((attempt * 60)) s."
+            sleep $((attempt * 60))
+          done
+
+      - name: Préparer le paquet à signer
+        if: steps.version.outputs.tag
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release-unsigned.apk dist/unsigned.apk
+          cp distribution/notes.md distribution/certificate.sha256 dist/
+
+      - name: Transmettre le paquet
+        if: steps.version.outputs.tag
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minot-unsigned
+          path: dist/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  # La clé n’existe que dans cette étape, qui n’exécute aucun code du projet et ne peut pas écrire dans le dépôt.
+  sign:
+    needs: build
+    if: needs.build.outputs.tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Signer et vérifier l’identité de Minot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          KEYSTORE: ${{ secrets.MINOT_KEYSTORE }}
+          PASSWORD: ${{ secrets.MINOT_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/minot.p12"; pass="$RUNNER_TEMP/pass"
+          trap 'rm -f "$key" "$pass"' EXIT
+          printf %s "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$key"
+          printf %s "$PASSWORD" | tr -d '\r\n' > "$pass"
+          gh run download "$GITHUB_RUN_ID" --name minot-unsigned --dir input
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir dist
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias minot --ks-pass "file:$pass" \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --out dist/minot-app.apk input/unsigned.apk
+          "$tools/apksigner" verify --verbose --print-certs dist/minot-app.apk | tee verify.log
+          fingerprint=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' verify.log)
+          if [[ "$fingerprint" != "$(cat input/certificate.sha256)" ]]; then echo "::error::Cette clé n’est pas celle de Minot 0.5 : Android refuserait la mise à jour."; exit 1; fi
+          "$tools/aapt2" dump badging dist/minot-app.apk > version.log
+          grep '^package: ' version.log | grep -F "name='fr.minot'" | grep -F "versionName='${TAG#v}'"
+          if grep '^application-debuggable' version.log; then exit 1; fi
+          "$tools/zipalign" -c -P 16 4 dist/minot-app.apk
+          # Le code de version doit dépasser celui de la version stable en place.
+          gh release download --pattern minot-app.apk --output current.apk
+          code() { "$tools/aapt2" dump badging "$1" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p"; }
+          test "$(code dist/minot-app.apk)" -gt "$(code current.apk)"
+          {
+            cat input/notes.md
+            printf '\nSHA-256 : `%s`\n' "$(sha256sum dist/minot-app.apk | cut -d' ' -f1)"
+          } > dist/notes.md
+
+      - name: Transmettre l’APK signé
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minot-stable
+          path: dist/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publier puis contrôler ce que Minot verra
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name minot-stable --dir dist
+          gh release create "$TAG" dist/minot-app.apk --target "$GITHUB_SHA" --latest --title "Minot ${TAG#v}" --notes-file dist/notes.md
+          signed=$(sha256sum dist/minot-app.apk | cut -d' ' -f1)
+          for attempt in 1 2 3 4 5 6; do
+            if gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$TAG" --arg digest "sha256:$signed" \
+              '.tag_name==$tag and .prerelease==false and any(.assets[]; .name=="minot-app.apk" and .digest==$digest)'
+            then exit 0; fi
+            sleep 5
+          done
+          exit 1
