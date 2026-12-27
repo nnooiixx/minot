@@ -1,11 +1,8 @@
-**Le bon modèle pour ton téléphone, et des réponses plus rapides.** Ouvre **Modèles**, puis touche **Détecteur**.
+**Minot s’appelle maintenant Groak**, comme le cri de sa grenouille. C’est la même application : la mise à jour garde tes discussions, tes modèles et tes réglages.
 
-- **Détecteur** — Minot lit ta puce, ta mémoire et ta place libre, compare tous les modèles compatibles publiés en ligne et te conseille les meilleurs : discuter, répondre vite, lire tes photos, écouter ta voix, longs documents. Un bouton installe la sélection.
-- **Toujours à jour** — La liste est relue à l’ouverture et une fois par jour en Wi-Fi. Un modèle publié demain est trouvé, noté et proposé sans mise à jour de Minot. Une notification te prévient s’il bat les tiens. Tu peux couper cette veille.
-- **Essai réel** — Sur un modèle installé, Minot mesure la vitesse, pose huit questions en français, montre une image ou fait écouter une phrase. Le classement se corrige avec ces résultats.
-- **Dictée en français** — Nouveau : Whisper Français, entraîné pour notre langue.
-- **Premier message plus rapide** — Minot lit ses consignes dès l’ouverture d’une discussion. Il ne lui reste que ta question.
-- **Écriture anticipée** — Les modèles 128k devinent les mots suivants puis les vérifient : même réponse, plus vite, surtout pour corriger ou reprendre un texte. Un petit fichier de 60 Mo s’ajoute en Wi-Fi. Si cela ralentit ton téléphone, Minot s’en passe.
-- **Réglage automatique** — Le test de Performances cherche maintenant le bon nombre de cœurs et coupe l’écriture anticipée quand elle n’aide pas.
+- **La grenouille s’adapte au sujet** — Elle tape sur un écran quand elle code, sort le parapluie s’il pleut, les lunettes s’il fait beau, l’écharpe s’il neige. Elle compte à l’ardoise, cuisine, écrit, traduit, voyage carte en main, photographie, écoute de la musique ou compose sur un téléphone. Elle se prépare dès que tu écris, et la notification suit. Une discussion privée n’y montre jamais son sujet.
+- **Elle coasse** — Au repos, sa gorge se gonfle de temps en temps.
+- **Historique redessiné** — Chaque discussion a un dessin selon son sujet, son heure et un aperçu de la réponse. Un appui long ouvre les options.
+- **Le menu ne fait plus monter le clavier** — Il s’ouvre seulement si tu touches « Rechercher » ou « Renommer ».
 
-**À savoir** — Avant un essai, les vitesses sont des estimations. Les gains changent d’un téléphone à l’autre : lance **Réglages › Moteur › Performances** pour mesurer le tien. Un nouveau modèle doit être publié dans un format que Minot sait lire.
+**À savoir** — Tu peux dire « Groak » ou « Minot » en lui parlant. Dans l’écran d’accueil Android, le nom peut mettre quelques instants à changer.

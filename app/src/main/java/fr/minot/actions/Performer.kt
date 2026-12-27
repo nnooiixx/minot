@@ -10,14 +10,14 @@ import androidx.core.app.NotificationManagerCompat
 /** Exécute une action acceptée et dit exactement ce qui a été fait. */
 class Performer(private val context: Context, private val reminders: Reminders) {
     fun run(action: PhoneAction): String = when (action) {
-        is PhoneAction.Timer -> launch(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, action.seconds).putExtra(AlarmClock.EXTRA_MESSAGE, "Minot").putExtra(AlarmClock.EXTRA_SKIP_UI, true),
+        is PhoneAction.Timer -> launch(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, action.seconds).putExtra(AlarmClock.EXTRA_MESSAGE, "Groak").putExtra(AlarmClock.EXTRA_SKIP_UI, true),
             "Minuteur de ${spell(action.seconds)} transmis à l’Horloge.", "Aucune application Horloge compatible n’a répondu.")
-        is PhoneAction.Alarm -> launch(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, action.hour).putExtra(AlarmClock.EXTRA_MINUTES, action.minute).putExtra(AlarmClock.EXTRA_MESSAGE, "Minot").putExtra(AlarmClock.EXTRA_SKIP_UI, true),
+        is PhoneAction.Alarm -> launch(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, action.hour).putExtra(AlarmClock.EXTRA_MINUTES, action.minute).putExtra(AlarmClock.EXTRA_MESSAGE, "Groak").putExtra(AlarmClock.EXTRA_SKIP_UI, true),
             "Réveil demandé à l’Horloge pour ${spell(action.at)}.", "Aucune application Horloge compatible n’a répondu.")
         is PhoneAction.Remind -> {
             reminders.add(action.at, action.text)
             "C’est noté : « ${action.text} », ${spell(action.at)}." + when {
-                !NotificationManagerCompat.from(context).areNotificationsEnabled() -> " Attention, les notifications de Minot sont désactivées : autorise-les dans Android pour voir ce rappel."
+                !NotificationManagerCompat.from(context).areNotificationsEnabled() -> " Attention, les notifications de Groak sont désactivées : autorise-les dans Android pour voir ce rappel."
                 !reminders.exact -> " Android peut le décaler de quelques minutes. Pour l’heure exacte, va dans Mémoire → Rappels."
                 else -> ""
             }

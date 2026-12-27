@@ -26,7 +26,8 @@ data class AppRelease(
 )
 
 class AppUpdateRepository(
-    private val repository: String = "nnooiixx/minot",
+    /** Le nouveau nom d’abord. L’ancien reste valable : GitHub y laisse une redirection. */
+    private val names: List<String> = listOf("nnooiixx/groak", "nnooiixx/minot"),
     private val apiBaseUrl: String = "https://api.github.com",
 ) {
     /** [betas] cherche aussi parmi les préversions. À numéro égal, la version stable l’emporte. */
@@ -36,7 +37,9 @@ class AppUpdateRepository(
     internal fun newest(list: JSONArray): AppRelease? = (0 until list.length()).map { list.getJSONObject(it) }.filterNot { it.optBoolean("draft") }
         .map(::parseRelease).filter { it.asset != null }.mapNotNull { release -> VersionComparator.parse(release.tagName)?.let { it to release } }.maxByOrNull { it.first }?.second
 
-    private suspend fun fetch(path: String): String? = withContext(Dispatchers.IO) {
+    private suspend fun fetch(path: String): String? = names.firstNotNullOfOrNull { read(it, path) }
+
+    private suspend fun read(repository: String, path: String): String? = withContext(Dispatchers.IO) {
         val connection = URL("$apiBaseUrl/repos/$repository/$path").openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 15_000
@@ -44,7 +47,7 @@ class AppUpdateRepository(
         connection.useCaches = false
         connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-        connection.setRequestProperty("User-Agent", "Minot-Android")
+        connection.setRequestProperty("User-Agent", "Groak-Android")
         try {
             when (val status = connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_FOUND -> null
@@ -81,7 +84,7 @@ class AppUpdateRepository(
             title = root.optString("name").ifBlank { tagName },
             notes = root.optString("body"),
             htmlUrl = root.optString("html_url").ifBlank {
-                "https://github.com/$repository/releases/tag/$tagName"
+                "https://github.com/${names.first()}/releases/tag/$tagName"
             },
             asset = asset,
             beta = root.optBoolean("prerelease"),

@@ -32,10 +32,10 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
     private var chat:ChatViewModel?=null
     @Volatile private var generating=false
     private var transcribing=false
-    /** Ce que Minot vient de dire, pour reconnaître sa propre voix dans le micro. */
+    /** Ce que Groak vient de dire, pour reconnaître sa propre voix dans le micro. */
     private var recent=""
     private var cut=false
-    /** Après un écho avéré, le micro reste fermé pendant que Minot parle, jusqu’à la fin de l’appel. */
+    /** Après un écho avéré, le micro reste fermé pendant que Groak parle, jusqu’à la fin de l’appel. */
     private var deaf=false
     private var suspects=0
     private var asked=0L
@@ -43,7 +43,7 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
     private var focus:AudioFocusRequest?=null
 
     fun mouth()=speaker.mouth()
-    fun denied() { mutable.value=CallState(error="Autorise le micro dans les réglages Android pour parler avec Minot.") }
+    fun denied() { mutable.value=CallState(error="Autorise le micro dans les réglages Android pour parler avec Groak.") }
     fun dismiss() { mutable.update { it.copy(error=null) } }
 
     fun start(chatModel:ChatViewModel, dictation:AiModel) {
@@ -204,7 +204,7 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if(!speaker.open()) return@launch
             speaker.stop()
-            if(speaker.choose(id,rate)) speaker.say("Bonjour, c’est Minot. On parle de quoi aujourd’hui ?")
+            if(speaker.choose(id,rate)) speaker.say("Bonjour, c’est Groak. On parle de quoi aujourd’hui ?")
         }
     }
     fun closeVoices() { if(!mutable.value.on) speaker.close() }
@@ -213,7 +213,7 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
     private fun hold(on:Boolean) {
         val audio=app.getSystemService(AudioManager::class.java) ?: return
         val lost=AudioManager.OnAudioFocusChangeListener { change ->
-            // Un appel téléphonique ou une autre lecture prend le son : Minot se tait.
+            // Un appel téléphonique ou une autre lecture prend le son : Groak se tait.
             if(change==AudioManager.AUDIOFOCUS_LOSS || change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
                 viewModelScope.launch { if(mutable.value.on && mutable.value.phase!=Phase.Muted) mute() }
         }

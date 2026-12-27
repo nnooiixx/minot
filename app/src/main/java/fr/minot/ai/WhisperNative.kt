@@ -40,7 +40,7 @@ object WhisperNative {
         try {
             library.value
         } catch (error: LinkageError) {
-            throw IllegalStateException("Le moteur audio natif n’a pas pu être chargé. Réinstalle Minot puis réessaie.", error)
+            throw IllegalStateException("Le moteur audio natif n’a pas pu être chargé. Réinstalle Groak puis réessaie.", error)
         }
         return nativeOpen(model.path)
     }

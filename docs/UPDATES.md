@@ -1,8 +1,8 @@
-# Mises à jour de Minot
+# Mises à jour de Groak
 
 ## Comportement dans l’application
 
-Minot interroge `GET /repos/nnooiixx/minot/releases/latest` :
+Groak interroge `GET /repos/nnooiixx/groak/releases/latest` :
 
 - au démarrage ;
 - toutes les six heures tant que le processus est actif ;
@@ -14,7 +14,7 @@ Si une version plus récente est détectée, une boîte de dialogue présente so
 
 ## Contrat d’une release compatible
 
-Pour permettre le téléchargement dans Minot, une release doit contenir :
+Pour permettre le téléchargement dans Groak, une release doit contenir :
 
 1. Un tag sémantique `vX.Y.Z` plus récent que la version installée.
 2. Une release stable publiée : l’endpoint `releases/latest` ignore les drafts et prereleases.
@@ -22,16 +22,16 @@ Pour permettre le téléchargement dans Minot, une release doit contenir :
 4. Le champ **`digest` SHA-256** de l’asset, fourni par l’API GitHub.
 5. Des notes de version dans le champ `body` de la release.
 
-Si plusieurs APK sont présents sans asset nommé `minot-app.apk`, Minot n’en choisit aucun au hasard et ouvre la page GitHub. Si le digest est absent, l’installation automatique est également désactivée et la page GitHub est ouverte.
+Si plusieurs APK sont présents sans asset nommé `minot-app.apk`, Groak n’en choisit aucun au hasard et ouvre la page GitHub. Si le digest est absent, l’installation automatique est également désactivée et la page GitHub est ouverte.
 
 ## Installation et sécurité
 
-- L’utilisateur confirme d’abord dans Minot.
-- Android peut demander l’autorisation **Installer des applications inconnues** pour Minot.
+- L’utilisateur confirme d’abord dans Groak.
+- Android peut demander l’autorisation **Installer des applications inconnues** pour Groak.
 - L’APK est téléchargé dans `cacheDir/updates`, dans le stockage privé.
 - Le téléchargeur vérifie la taille et le SHA-256, y compris pour un fichier déjà présent.
 - Un `FileProvider` limité au sous-dossier `updates/` transmet l’APK au système.
-- **Android affiche sa propre confirmation avant l’installation. Minot ne peut pas installer silencieusement.**
+- **Android affiche sa propre confirmation avant l’installation. Groak ne peut pas installer silencieusement.**
 
 L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. Bêtas et version stable partagent l’identifiant `fr.minot` et la même clé : chacune met à jour la précédente et garde les discussions, les réglages et les modèles. Android refuse le retour à une version antérieure sans désinstallation.
 
@@ -40,7 +40,7 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 - L’API publique GitHub est appelée sans jeton et peut appliquer des limites de débit. Les erreurs automatiques restent discrètes ; une vérification manuelle affiche le problème.
 - Seules des requêtes HTTPS vers GitHub et le téléchargement choisi sont effectués. Aucun jeton ni contenu de discussion n’est envoyé.
 - Le `FileProvider` n’expose que les APK du dossier de mise à jour. Les modèles et les discussions restent privés.
-- Les préversions sont exclues du canal stable, sauf si le réglage **Proposer aussi les bêtas** est actif. La première installation du canal stable se fait depuis [GitHub Releases](https://github.com/nnooiixx/minot/releases).
+- Les préversions sont exclues du canal stable, sauf si le réglage **Proposer aussi les bêtas** est actif. La première installation du canal stable se fait depuis [GitHub Releases](https://github.com/nnooiixx/groak/releases).
 
 ## Sources
 
@@ -51,9 +51,9 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 
 ## Bêtas automatiques
 
-Chaque changement de `distribution/version.txt`, sur `minot-web-050` ou sur la branche de développement, déclenche [`beta.yml`](../.github/workflows/beta.yml). Le workflow lance les tests, compile l’APK, le signe avec la clé de Minot et publie la préversion `vX.Y.Z-beta.N` avec le contenu de `distribution/notes.md`. Une version qui possède déjà une bêta n’est pas republiée. Si la publication échoue, le correctif suivant dans `app/` la relance.
+Chaque changement de `distribution/version.txt`, sur `minot-web-050` ou sur la branche de développement, déclenche [`beta.yml`](../.github/workflows/beta.yml). Le workflow lance les tests, compile l’APK, le signe avec la clé de Groak et publie la préversion `vX.Y.Z-beta.N` avec le contenu de `distribution/notes.md`. Une version qui possède déjà une bêta n’est pas republiée. Si la publication échoue, le correctif suivant dans `app/` la relance.
 
-Une bêta remplace la version installée. Son code de version vaut `base × 100 + N`, et celui de la stable `base × 100 + 99` : augmente la base dans `app/build.gradle.kts` à chaque version. Avant de publier, le workflow vérifie l’identifiant, le certificat et que le code dépasse celui de la stable et de la bêta précédentes. Les bêtas antérieures à la 0.11.1 avaient chacune leur identifiant et une clé jetable : elles ne peuvent pas être mises à jour. À partir de la version 0.8, le réglage **Proposer aussi les bêtas** les ajoute à la mise à jour intégrée. Il s’active en installant une bêta et inactif dans la version stable. Minot lit alors `releases?per_page=30` et retient la version la plus haute ; à numéro égal, la stable l’emporte. Une version antérieure à la 0.8 ne voit que les versions stables.
+Une bêta remplace la version installée. Son code de version vaut `base × 100 + N`, et celui de la stable `base × 100 + 99` : augmente la base dans `app/build.gradle.kts` à chaque version. Avant de publier, le workflow vérifie l’identifiant, le certificat et que le code dépasse celui de la stable et de la bêta précédentes. Les bêtas antérieures à la 0.11.1 avaient chacune leur identifiant et une clé jetable : elles ne peuvent pas être mises à jour. À partir de la version 0.8, le réglage **Proposer aussi les bêtas** les ajoute à la mise à jour intégrée. Il s’active en installant une bêta et inactif dans la version stable. Groak lit alors `releases?per_page=30` et retient la version la plus haute ; à numéro égal, la stable l’emporte. Une version antérieure à la 0.8 ne voit que les versions stables.
 
 ## Publier une version stable depuis GitHub
 

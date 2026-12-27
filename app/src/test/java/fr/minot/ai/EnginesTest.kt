@@ -37,7 +37,7 @@ class EnginesTest {
     }
     @Test fun silenceHallucinationsAreRemoved() {
         for (noise in listOf("...", " [Musique] ", "(bruit)", "Sous-titres réalisés par la communauté d'Amara.org", "♪ la la ♪")) assertEquals("", cleanTranscript(noise))
-        assertEquals("Bonjour Minot.", cleanTranscript(" [bruit] Bonjour  Minot. "))
+        assertEquals("Bonjour Groak.", cleanTranscript(" [bruit] Bonjour  Groak. "))
     }
     @Test fun tokenStaysOnHuggingFace() {
         assertTrue(mayReceiveToken(URL("https://huggingface.co/a/b")))

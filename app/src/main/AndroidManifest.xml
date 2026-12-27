@@ -89,8 +89,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
-            <!-- « Demander à Minot » dans le menu d’un texte sélectionné, partout sur le téléphone. -->
-            <intent-filter android:label="Demander à Minot">
+            <!-- « Demander à Groak » dans le menu d’un texte sélectionné, partout sur le téléphone. -->
+            <intent-filter android:label="Demander à Groak">
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
@@ -137,7 +137,7 @@
             android:name=".live.VoiceTile"
             android:exported="true"
             android:icon="@drawable/ic_notice"
-            android:label="Parler à Minot"
+            android:label="Parler à Groak"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

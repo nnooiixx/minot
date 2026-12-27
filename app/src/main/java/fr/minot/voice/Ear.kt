@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.flowOn
 
 /** Micro ouvert seulement pendant la collecte du flux. */
 class Ear(private val context: Context) {
-    /** [call] active l’annulation d’écho, pour ne pas confondre la voix de Minot avec la tienne. */
+    /** [call] active l’annulation d’écho, pour ne pas confondre la voix de Groak avec la tienne. */
     @SuppressLint("MissingPermission")
     fun frames(call: Boolean): Flow<Frame> = flow {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)

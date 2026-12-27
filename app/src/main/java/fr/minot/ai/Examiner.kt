@@ -101,7 +101,7 @@ class Examiner(private val context: Context, private val engine: ChatEngine, pri
         return Trial(now, good, exam.size, speed?.decode ?: 0.0, best, sees, failed = speed == null && good == 0)
     }
 
-    /** Minot dessine lui-même l’image : la bonne réponse est connue. */
+    /** Groak dessine lui-même l’image : la bonne réponse est connue. */
     private suspend fun look(model: AiModel): Boolean = try {
         val request = ChatRequest(-7, -8, "Tu décris les images en français, en une phrase.", emptyList(), "Quelle forme vois-tu, de quelle couleur, et quel nombre est écrit dedans ?", listOf(card()), 80)
         val answer = withTimeoutOrNull(180_000) { plain(engine.reply(model, request).toList().joinToString("")) }.orEmpty()

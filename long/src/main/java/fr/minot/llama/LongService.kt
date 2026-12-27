@@ -8,9 +8,9 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
-/** Héberge llama.cpp hors de Minot. Un seul fil exécute tout, avec une pile assez grande pour le moteur. */
+/** Héberge llama.cpp hors de Groak. Un seul fil exécute tout, avec une pile assez grande pour le moteur. */
 class LongService : Service() {
-    private val runner = Executors.newSingleThreadExecutor { Thread(null, it, "Minot-long", 8L shl 20) }
+    private val runner = Executors.newSingleThreadExecutor { Thread(null, it, "Groak-long", 8L shl 20) }
     private val text = ByteArrayOutputStream()
     private var tokens = IntArray(0)
 

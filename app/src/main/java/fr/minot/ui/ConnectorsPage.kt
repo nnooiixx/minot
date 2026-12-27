@@ -65,7 +65,7 @@ internal fun ConnectorsPage(app: MinotApplication, strong: Boolean, ask: (String
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Mascot(Modifier.size(84.dp), Mood.HAPPY)
-                Text("Demande, et Minot agit : sur ton téléphone, ou avec les services que tu lui branches.", Modifier.weight(1f), style = fonts.bodyLarge)
+                Text("Demande, et Groak agit : sur ton téléphone, ou avec les services que tu lui branches.", Modifier.weight(1f), style = fonts.bodyLarge)
             }
             Heading("Ce téléphone")
             Panel {
@@ -86,7 +86,7 @@ internal fun ConnectorsPage(app: MinotApplication, strong: Boolean, ask: (String
                 }
             }
             Heading("Prêts à brancher")
-            Text("Gratuits et sans compte. Minot leur envoie seulement ta demande, et te la montre avant.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+            Text("Gratuits et sans compte. Groak leur envoie seulement ta demande, et te la montre avant.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
             if (!strong) Text("Il faut un modèle de plus de 2 Go, comme Gemma 4, pour s’en servir.", style = fonts.bodySmall, color = colors.primary)
             READY.forEach { ready ->
                 val here = mine.firstOrNull { it.url == ready.url }
@@ -145,9 +145,9 @@ private fun AddServer(app: MinotApplication, close: (String?) -> Unit) {
             Field(token, "Jeton, s’il en faut un", { token = it; problem = null }, icon = Glyph.LOCK, name = "Jeton", hidden = true)
             Field(name, "Nom (facultatif)", { name = it }, icon = Glyph.EDIT, name = "Nom")
             Field(about, "À quoi il sert : lumières de la maison…", { about = it }, icon = Glyph.BRAIN, name = "Utilité")
-            Text("Plus l’utilité est claire, mieux Minot sait quand s’en servir. Ajoute seulement un serveur en qui tu as confiance.", style = fonts.bodySmall, color = colors.onSurfaceVariant)
+            Text("Plus l’utilité est claire, mieux Groak sait quand s’en servir. Ajoute seulement un serveur en qui tu as confiance.", style = fonts.bodySmall, color = colors.onSurfaceVariant)
             problem?.let { Text(it, style = fonts.bodyMedium, color = colors.error) }
-            Primary(if (busy) "Minot interroge le serveur…" else "Brancher", Glyph.PLUG, enabled = !busy && url.isNotBlank()) { busy = true; problem = null; scope.launch {
+            Primary(if (busy) "Groak interroge le serveur…" else "Brancher", Glyph.PLUG, enabled = !busy && url.isNotBlank()) { busy = true; problem = null; scope.launch {
                 try { close(app.connectors.add(url, token, name, about).id) } catch (e: McpFailure) { problem = e.message } finally { busy = false }
             } }
         }

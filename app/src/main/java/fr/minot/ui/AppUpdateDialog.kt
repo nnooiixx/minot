@@ -42,12 +42,12 @@ fun AppUpdateDialog(
             Text(
                 when (state.status) {
                     UpdateStatus.CHECKING -> "Recherche de mise à jour"
-                    UpdateStatus.UP_TO_DATE -> "Minot est à jour"
+                    UpdateStatus.UP_TO_DATE -> "Groak est à jour"
                     UpdateStatus.AVAILABLE -> if (release?.beta == true) "Nouvelle bêta disponible" else "Nouvelle version disponible"
                     UpdateStatus.NO_RELEASE -> "Aucune version publiée"
                     UpdateStatus.ERROR -> "Vérification impossible"
                     UpdateStatus.DOWNLOADING -> "Téléchargement de la mise à jour"
-                    UpdateStatus.IDLE -> "Mise à jour de Minot"
+                    UpdateStatus.IDLE -> "Mise à jour de Groak"
                 },
             )
         },
@@ -59,7 +59,7 @@ fun AppUpdateDialog(
                         "Version actuelle : ${state.currentVersion}\nGitHub : ${release?.tagName ?: "inconnue"}\n\nPour voir les versions de test, active « Proposer aussi les bêtas » dans les réglages.",
                     )
                     UpdateStatus.NO_RELEASE -> Text(
-                        "Aucune version n’est encore publiée sur GitHub. Minot revérifiera automatiquement plus tard.",
+                        "Aucune version n’est encore publiée sur GitHub. Groak revérifiera automatiquement plus tard.",
                     )
                     UpdateStatus.ERROR -> Text(state.error ?: "Impossible de contacter GitHub.")
                     UpdateStatus.AVAILABLE, UpdateStatus.DOWNLOADING -> {
@@ -94,12 +94,12 @@ fun AppUpdateDialog(
                             }
                         }
                     }
-                    UpdateStatus.IDLE -> Text("Recherche de la dernière version de Minot.")
+                    UpdateStatus.IDLE -> Text("Recherche de la dernière version de Groak.")
                 }
                 if (state.status == UpdateStatus.DOWNLOADING) {
                     Meter(state.progress)
                     Text(
-                        "${state.progress} % · garde Minot ouvert pendant le téléchargement",
+                        "${state.progress} % · garde Groak ouvert pendant le téléchargement",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

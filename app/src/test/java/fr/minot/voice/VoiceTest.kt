@@ -52,8 +52,8 @@ class VoiceTest {
         assertTrue(Phrases().add("Il était une fois un petit port, ".repeat(9)).isNotEmpty())
     }
     @Test fun spokenOrders() {
-        assertEquals(Command.STOP, command("Minot, arrête !"))
-        assertEquals(Command.HANG_UP, command("Au revoir Minot."))
+        assertEquals(Command.STOP, command("Groak, arrête !"))
+        assertEquals(Command.HANG_UP, command("Au revoir Groak."))
         assertNull(command("Arrête de fumer, comment faire ?"))
         assertEquals(true, consent("Oui, vas-y."))
         assertEquals(false, consent("Non, pas la peine"))

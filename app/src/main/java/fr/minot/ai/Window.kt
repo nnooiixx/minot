@@ -4,7 +4,7 @@ package fr.minot.ai
 internal const val SMALL_WINDOW = 4096
 /** Les modèles à contexte dynamique, comme Gemma 4, annoncent 4 096 mais acceptent bien plus. LiteRT-LM plafonne à cette valeur. */
 internal const val DYNAMIC_MOST = 32_000
-/** 0 laisse Minot choisir selon la mémoire du téléphone. */
+/** 0 laisse Groak choisir selon la mémoire du téléphone. */
 internal val windowChoices = listOf(0, 4096, 8192, 16_384, 32_768)
 internal val longChoices = listOf(0, 16_384, 32_768, 65_536, 131_072)
 

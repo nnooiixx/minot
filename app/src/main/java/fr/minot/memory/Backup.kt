@@ -109,7 +109,7 @@ internal object Backup {
         try {
             val data = DataInputStream(BufferedInputStream(input))
             val header = ByteArray(28).also(data::readFully)
-            if (!header.copyOf(8).contentEquals(MAGIC)) throw IOException("Ce fichier n’est pas une sauvegarde de Minot.")
+            if (!header.copyOf(8).contentEquals(MAGIC)) throw IOException("Ce fichier n’est pas une sauvegarde de Groak.")
             val rounds = ByteBuffer.wrap(header, 8, 4).int
             if (rounds !in 1..5_000_000) throw IOException(BROKEN)
             val opener = Opener(data, key(password, header.copyOfRange(12, 28), rounds), header)

@@ -151,7 +151,7 @@ internal fun bravePages(json:String):List<HttpUrl> {
 private val explicitWeb=Regex("""\b(?:cherche[rsz]?|recherche[rsz]?|regarde[rz]?|trouve[rz]?|verifie[rz]?)\b.{0,40}\b(?:internet|web|en ligne|google)\b|\bsur (?:internet|le web)\b""")
 private val freshness=Regex("""\b(?:meteo|actualites?|aujourd'hui|en ce moment|actuellement|ce soir|cette semaine|hier soir|score du|qui a gagne|classement|cours (?:de l'|du |de la |de )(?:action|bourse|bitcoin|euro|dollar|or)|prix (?:actuel|du|de)|horaires?|derniere?s? (?:version|nouvelles|match|resultats?|infos?|news)|dates? de sortie|elections?|nouveaute|en direct)\b""")
 private val localWork=Regex("""^(?:reformule|traduis|corrige|ecris|redige|resume ce texte|invente|imagine|calcule|continue|raconte|propose|aide-moi a ecrire)\b""")
-private val lead=Regex("""(?i)^(?:minot[ ,]+)?(?:peux-tu |tu peux |est-ce que tu peux )?(?:cherche[rz]?|recherche[rz]?|regarde[rz]?)(?:[- ]moi)?(?: (?:sur|dans) (?:internet|le web|google)| en ligne)?(?: s['’]il te pla[iî]t)?[ ,:]+""")
+private val lead=Regex("""(?i)^(?:(?:groak|groac|croak|minot)[ ,]+)?(?:peux-tu |tu peux |est-ce que tu peux )?(?:cherche[rz]?|recherche[rz]?|regarde[rz]?)(?:[- ]moi)?(?: (?:sur|dans) (?:internet|le web|google)| en ligne)?(?: s['’]il te pla[iî]t)?[ ,:]+""")
 
 internal fun recent(text:String):Boolean = freshness.containsMatchIn(text.fold())
 

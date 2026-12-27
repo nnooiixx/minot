@@ -53,7 +53,7 @@ internal fun read(intent: Intent): Incoming? {
     }
 }
 private fun passage(text: String?): Incoming? = text?.trim()?.take(12_000)?.takeIf { it.isNotEmpty() }?.let { Incoming.Text(it) }
-/** Refuse les adresses internes : une application ne doit pas faire lire à Minot ses propres fichiers. */
+/** Refuse les adresses internes : une application ne doit pas faire lire à Groak ses propres fichiers. */
 private fun files(uris: List<Uri>): Incoming? = uris.filter { it.scheme == "content" && it.authority?.startsWith(BuildConfig.APPLICATION_ID) != true }
     .take(3).takeIf { it.isNotEmpty() }?.let { Incoming.Files(it) }
 

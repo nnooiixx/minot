@@ -42,7 +42,7 @@ void keep_errors(ggml_log_level level, const char *text, void *) {
     memcpy(tail + tail_size, text, add); tail_size += add;
 }
 
-// Une erreur native arrête ce processus, jamais Minot. Avant de disparaître, il note pourquoi.
+// Une erreur native arrête ce processus, jamais Groak. Avant de disparaître, il note pourquoi.
 void farewell(const char *reason, int code, const char *where) {
     if (gone.exchange(true)) return;
     const int file = open(crash_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -161,7 +161,7 @@ bool start(Session &s, int tokens, bool gpu, int threads) {
     return true;
 }
 
-/** Efface les jetons écrits d’avance mais pas encore remis à Minot. À appeler avant toute autre opération. */
+/** Efface les jetons écrits d’avance mais pas encore remis à Groak. À appeler avant toute autre opération. */
 bool settle(Session &s) {
     s.pending = -1;
     if (s.ahead.empty()) return true;

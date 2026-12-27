@@ -8,7 +8,7 @@ import androidx.annotation.RequiresApi
 import fr.minot.Quick
 import fr.minot.quickIntent
 
-/** Bouton « Parler à Minot » du volet des réglages rapides. */
+/** Bouton « Parler à Groak » du volet des réglages rapides. */
 @RequiresApi(24)
 class VoiceTile : TileService() {
     override fun onStartListening() { qsTile?.run { state = Tile.STATE_INACTIVE; updateTile() } }

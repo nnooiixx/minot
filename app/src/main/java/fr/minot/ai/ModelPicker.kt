@@ -7,7 +7,7 @@ internal fun demanding(text: String): Boolean {
 }
 
 /**
- * Choisit parmi les modèles installés. Recharger un modèle prend plusieurs secondes : dans une discussion, Minot passe
+ * Choisit parmi les modèles installés. Recharger un modèle prend plusieurs secondes : dans une discussion, Groak passe
  * à un plus grand modèle si la demande l’exige, mais ne redescend qu’au début d’une nouvelle discussion ou pour ménager le téléphone.
  */
 internal fun pick(installed: List<AiModel>, selected: AiModel, loaded: String?, text: String, images: Boolean, documents: Boolean,

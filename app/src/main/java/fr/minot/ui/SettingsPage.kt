@@ -62,7 +62,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                             Rule()
                             OptionRow(Glyph.LOCK, "Mémoire et données", "Souvenirs, rappels, sauvegarde", go.memory)
                         }
-                        Caption("Minot " + BuildConfig.VERSION_NAME)
+                        Caption("Groak " + BuildConfig.VERSION_NAME)
                     }
                     Section.LOOK -> {
                         Heading("Thème")
@@ -73,7 +73,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                             Rule()
                             Toggle("Vibrations", null, options.haptics) { on -> app.settings.update { it.copy(haptics = on) } }
                             Rule()
-                            Toggle("Suivi en direct", "Une notification montre ce que fait Minot et prévient quand la réponse est prête", options.live) { on -> app.settings.update { it.copy(live = on) } }
+                            Toggle("Suivi en direct", "Une notification montre ce que fait Groak et prévient quand la réponse est prête", options.live) { on -> app.settings.update { it.copy(live = on) } }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { listOf(Mood.HELLO, Mood.THINKING, Mood.HAPPY).forEach { Mascot(Modifier.size(92.dp), it) } }
                     }
@@ -81,23 +81,23 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                         var chosen by remember { mutableStateOf(isAssistant(context)) }
                         androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { chosen = isAssistant(context); onPauseOrDispose {} }
                         Panel {
-                            OptionRow(Glyph.CALL, "Voix de Minot", voices?.let { all -> all.firstOrNull { it.id == options.voice }?.label ?: if (all.isEmpty()) "Aucune voix française hors ligne" else "Automatique" } ?: "Chargement…") { choosing = true }
+                            OptionRow(Glyph.CALL, "Voix de Groak", voices?.let { all -> all.firstOrNull { it.id == options.voice }?.label ?: if (all.isEmpty()) "Aucune voix française hors ligne" else "Automatique" } ?: "Chargement…") { choosing = true }
                             Rule()
                             Text("Vitesse", Modifier.padding(top = 12.dp), style = fonts.titleMedium)
                             Slider(options.rate, { value -> app.settings.update { it.copy(rate = value) } }, valueRange = .7f..1.5f, steps = 7, onValueChangeFinished = { call.preview(options.voice, options.rate) },
                                 colors = SliderDefaults.colors(thumbColor = Leaf, activeTrackColor = Leaf, inactiveTrackColor = colors.outlineVariant, activeTickColor = OnLeaf, inactiveTickColor = colors.outline))
                             Rule()
-                            Toggle("Interrompre en parlant", "À désactiver si Minot s’interrompt lui-même", options.bargeIn) { on -> app.settings.update { it.copy(bargeIn = on) } }
+                            Toggle("Interrompre en parlant", "À désactiver si Groak s’interrompt lui-même", options.bargeIn) { on -> app.settings.update { it.copy(bargeIn = on) } }
                         }
-                        Panel { OptionRow(Glyph.MIC, "Assistant du téléphone", if (chosen) "Minot s’ouvre avec le bouton latéral" else "Ouvrir Minot avec le bouton latéral") { if (!chosen) explaining = true else openAssistantSettings(context) } }
+                        Panel { OptionRow(Glyph.MIC, "Assistant du téléphone", if (chosen) "Groak s’ouvre avec le bouton latéral" else "Ouvrir Groak avec le bouton latéral") { if (!chosen) explaining = true else openAssistantSettings(context) } }
                     }
                     Section.WEB -> {
                         Heading("Chercher sur le Web")
                         Choices(WebMode.entries.map { it.label }, options.web.ordinal) { index -> app.settings.update { it.copy(web = WebMode.entries[index]) } }
                         Text(when (options.web) {
-                            WebMode.NEVER -> "Minot ne cherche que si tu actives le bouton Web."
-                            WebMode.ASK -> "Quand Minot a besoin d’Internet pour répondre, il te demande d’abord."
-                            WebMode.AUTO -> "Minot décide seul quand chercher. Jamais dans une discussion privée."
+                            WebMode.NEVER -> "Groak ne cherche que si tu actives le bouton Web."
+                            WebMode.ASK -> "Quand Groak a besoin d’Internet pour répondre, il te demande d’abord."
+                            WebMode.AUTO -> "Groak décide seul quand chercher. Jamais dans une discussion privée."
                         }, style = fonts.bodyMedium, color = colors.onSurfaceVariant)
                         Heading("Méthode de recherche")
                         Choices(Finder.entries.map { it.label }, options.finder.ordinal) { index -> app.settings.update { it.copy(finder = Finder.entries[index]) } }
@@ -117,14 +117,14 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                     }
                     Section.ABOUT -> {
                         Panel {
-                            OptionRow(Glyph.REFRESH, "Vérifier les mises à jour", "Minot " + BuildConfig.VERSION_NAME, go.update)
+                            OptionRow(Glyph.REFRESH, "Vérifier les mises à jour", "Groak " + BuildConfig.VERSION_NAME, go.update)
                             Rule()
                             Toggle("Proposer aussi les bêtas", "Versions de test. Tes données et tes modèles restent en place", options.betas) { on -> app.settings.update { it.copy(betas = on) } }
                             Rule()
                             OptionRow(Glyph.TURN, "Revoir la présentation", null, go.intro)
                         }
                         Heading("Confidentialité")
-                        Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots, choisis par Minot, à Exa ou Parallel (méthode rapide), Brave (si tu as une clé), DuckDuckGo, Qwant ou Wikipédia. Exa et Parallel peuvent conserver les recherches. Minot ouvre aussi certaines pages trouvées. La météo envoie seulement le nom de la ville à Open-Meteo, ou sa position à l’institut norvégien. " +
+                        Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots, choisis par Groak, à Exa ou Parallel (méthode rapide), Brave (si tu as une clé), DuckDuckGo, Qwant ou Wikipédia. Exa et Parallel peuvent conserver les recherches. Groak ouvre aussi certaines pages trouvées. La météo envoie seulement le nom de la ville à Open-Meteo, ou sa position à l’institut norvégien. " +
                             "Les services branchés dans Connecteurs reçoivent ce que tu acceptes de leur envoyer. Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
                         Caption("Police Geist, licence SIL OFL 1.1")
                     }
@@ -134,11 +134,11 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
         }
     }
     key?.let { (name, label) -> SecretDialog(app, name, label) { key = null } }
-    if (explaining) AlertDialog(onDismissRequest = { explaining = false }, containerColor = colors.surface, title = { Text("Minot à la place de Gemini", style = fonts.headlineSmall) }, text = {
-        Text("1. Touche « Application d’assistance numérique », puis choisis Minot.\n2. Sur un Samsung, vérifie aussi Réglages → Fonctions avancées → Bouton latéral → Appui long → Assistant numérique.\n\n" +
-            "Un appui long ouvre alors la conversation vocale. Minot ne lit pas ton écran. Il devient aussi le service de dictée d’Android, en local. Tu peux revenir en arrière au même endroit.", style = fonts.bodyMedium)
+    if (explaining) AlertDialog(onDismissRequest = { explaining = false }, containerColor = colors.surface, title = { Text("Groak à la place de Gemini", style = fonts.headlineSmall) }, text = {
+        Text("1. Touche « Application d’assistance numérique », puis choisis Groak.\n2. Sur un Samsung, vérifie aussi Réglages → Fonctions avancées → Bouton latéral → Appui long → Assistant numérique.\n\n" +
+            "Un appui long ouvre alors la conversation vocale. Groak ne lit pas ton écran. Il devient aussi le service de dictée d’Android, en local. Tu peux revenir en arrière au même endroit.", style = fonts.bodyMedium)
     }, confirmButton = { TextButton(onClick = { explaining = false; openAssistantSettings(context) }) { Text("Ouvrir les réglages") } }, dismissButton = { TextButton(onClick = { explaining = false }) { Text("Plus tard") } })
-    if (choosing) AlertDialog(onDismissRequest = { choosing = false }, containerColor = colors.surface, title = { Text("Voix de Minot", style = fonts.headlineSmall) },
+    if (choosing) AlertDialog(onDismissRequest = { choosing = false }, containerColor = colors.surface, title = { Text("Voix de Groak", style = fonts.headlineSmall) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 (listOf(fr.minot.voice.VoiceChoice("", "Automatique")) + voices.orEmpty()).forEach { voice ->

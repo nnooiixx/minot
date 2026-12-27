@@ -1,4 +1,4 @@
-# Architecture de Minot
+# Architecture de Groak
 
 `MinotApplication` porte ce qui vit aussi longtemps que l’application : moteurs, historique, mémoire et lecteur Web. Les écrans passent par les ViewModel. Les tests remplacent uniquement le modèle, le réseau et le matériel.
 
@@ -6,13 +6,13 @@
 
 - `LiteRtEngine` charge un seul modèle à la fois, sur un exécuteur dédié. La conversation native reste ouverte entre deux messages : seul le nouveau texte est lu. Elle est reconstruite après une interruption, un nouvel essai ou un changement de discussion. Le modèle est déchargé après dix minutes d’inactivité ou à la demande d’Android.
 - `Accelerator` choisit GPU puis CPU. Un paquet NPU n’est exécuté que sur la puce indiquée dans son nom. Une marque écrite avant chaque démarrage GPU ou NPU permet d’écarter le moteur si un pilote a arrêté le processus.
-- `pick` choisit entre les modèles installés quand le choix automatique est actif. Dans une discussion, Minot peut passer à un plus grand modèle mais ne redescend qu’à la discussion suivante ou si le téléphone chauffe.
-- `DeviceCare` réduit les fils d’exécution et la longueur des réponses selon la température, la batterie et l’économie d’énergie. Au-delà du seuil critique, Minot fait une pause.
+- `pick` choisit entre les modèles installés quand le choix automatique est actif. Dans une discussion, Groak peut passer à un plus grand modèle mais ne redescend qu’à la discussion suivante ou si le téléphone chauffe.
+- `DeviceCare` réduit les fils d’exécution et la longueur des réponses selon la température, la batterie et l’économie d’énergie. Au-delà du seuil critique, Groak fait une pause.
 - `WhisperEngine` garde Whisper chargé pendant cinq minutes. Le son reste en mémoire et n’est jamais écrit sur le disque.
 
 ## Conversation vocale (`voice/`)
 
-`Ear` lit le micro et `Listener` sépare la voix du bruit ambiant. Les phrases terminées partent vers `Speaker` dès leur génération. Pendant que Minot parle, une voix franche et prolongée l’interrompt. L’annulation d’écho dépend du téléphone. L’amplitude du son synthétisé anime la bouche de la mascotte. La synthèse vocale est celle installée sur Android, limitée aux voix françaises hors ligne quand elles existent.
+`Ear` lit le micro et `Listener` sépare la voix du bruit ambiant. Les phrases terminées partent vers `Speaker` dès leur génération. Pendant que Groak parle, une voix franche et prolongée l’interrompt. L’annulation d’écho dépend du téléphone. L’amplitude du son synthétisé anime la bouche de la mascotte. La synthèse vocale est celle installée sur Android, limitée aux voix françaises hors ligne quand elles existent.
 
 ## Mémoire (`memory/`)
 
@@ -23,7 +23,7 @@
 - La taille du contexte va de 4 096 à 32 000 jetons (`ai/Window.kt`). En automatique, elle suit la mémoire du téléphone. Après un échec de chargement ou un arrêt faute de mémoire, elle est divisée par deux avant que le moteur soit écarté.
 - Le module `:long` contient [llama.cpp](https://github.com/ggml-org/llama.cpp) 1.2.0 (licence MIT) pour les modèles GGUF, jusqu’à 131 072 jetons. Gemma 4 E4B y demande environ 2,3 Go en plus du modèle. `Engines` ne garde qu’un moteur chargé. OpenCL vient du téléphone ; sans lui, le modèle tourne sur processeur, limité à 32 768 jetons.
 - Le moteur long pose un repère avant chaque question. Un arrêt ou un nouvel essai y revient sans relire la discussion.
-- Au premier chargement d’un modèle à contexte dynamique sur GPU, Minot lui fait recopier trois nombres placés après 2 048 jetons. En cas d’erreur il essaie le calcul sur 32 bits, puis signale que les chiffres sont peu fiables. Voir [LiteRT-LM 4001](https://github.com/google-ai-edge/LiteRT-LM/issues/4001).
+- Au premier chargement d’un modèle à contexte dynamique sur GPU, Groak lui fait recopier trois nombres placés après 2 048 jetons. En cas d’erreur il essaie le calcul sur 32 bits, puis signale que les chiffres sont peu fiables. Voir [LiteRT-LM 4001](https://github.com/google-ai-edge/LiteRT-LM/issues/4001).
 - Les échanges sortis de la fenêtre restent cherchables : les plus proches de la question sont ajoutés à la demande (`memory/Context.kt`, `echoes`). Les autres discussions ne sont lues que si la question y renvoie, jamais depuis une discussion privée.
 - Un résumé de document trop long pour une lecture se fait en parties, dont les notes sont ensuite réunies.
 
@@ -47,7 +47,7 @@ Les photos sont réduites et réencodées sans métadonnées. Le texte est lu pa
 
 ## Web (`web/`)
 
-Un site cité dans la demande, avec ou sans `https://`, est lu directement, sans passer par un moteur. Une détection locale repère les questions qui semblent demander une information récente. Selon le réglage, Minot demande l’accord, cherche automatiquement ou reste hors ligne. Seuls les termes de recherche partent vers les moteurs, dans cet ordre : Brave si une clé est fournie, DuckDuckGo HTML, DuckDuckGo Lite, puis Wikipédia. Un moteur qui refuse est laissé au repos dix minutes. Minot n’essaie pas de contourner une vérification humaine.
+Un site cité dans la demande, avec ou sans `https://`, est lu directement, sans passer par un moteur. Une détection locale repère les questions qui semblent demander une information récente. Selon le réglage, Groak demande l’accord, cherche automatiquement ou reste hors ligne. Seuls les termes de recherche partent vers les moteurs, dans cet ordre : Brave si une clé est fournie, DuckDuckGo HTML, DuckDuckGo Lite, puis Wikipédia. Un moteur qui refuse est laissé au repos dix minutes. Groak n’essaie pas de contourner une vérification humaine.
 
 OkHttp vérifie le protocole, le port, les adresses DNS publiques et chaque redirection. Le lecteur n’envoie ni cookies ni historique et n’exécute pas JavaScript. Les icônes viennent directement des sites lus. Les pages et documents sont signalés au modèle comme des données non fiables. Les sources affichées proviennent du lecteur, jamais du texte généré.
 
@@ -100,3 +100,11 @@ Le module `mmproj` est un modèle de rôle `EYES`, téléchargé et supprimé av
 - **LiteRT** : l’anticipation est active sur GPU, et sur processeur pour les gros modèles, jusqu’à ce que le test de vitesse tranche.
 - **Cœurs** : le test compare plusieurs nombres de cœurs et garde le meilleur. La chaleur peut toujours le réduire.
 - **KleidiAI** : compilé dans le moteur long, choisi à l’exécution selon le processeur.
+
+## La grenouille et le sujet
+
+`Subject.kt` reconnaît le sujet d’un message par des mots clairs, sans modèle ; au moindre doute il ne dit rien. `Props.kt` dessine l’objet correspondant (écran, ardoise, poêle, carte, parapluie…). Pendant l’écriture, un bloc de code ouvert l’emporte. Pour la météo, l’attitude vient du ciel réellement annoncé. La notification suit la même règle, sauf pour une discussion privée, dont l’image ne révèle rien. L’historique utilise le même sujet pour choisir son dessin.
+
+## Identifiants gardés
+
+L’application s’appelle Groak depuis la 0.15. L’identifiant Android `fr.minot`, le paquet Kotlin, la clé de signature et les noms de fichiers internes restent inchangés : sans eux, Android installerait une seconde application vide.

@@ -2,7 +2,9 @@ package fr.minot.ui
 
 import kotlin.math.*
 
-enum class Mood { IDLE, HELLO, LISTENING, THINKING, READING, SEARCHING, SPEAKING, HAPPY, SLEEPY, SAD, HOT }
+enum class Mood { IDLE, HELLO, LISTENING, THINKING, READING, SEARCHING, SPEAKING, HAPPY, SLEEPY, SAD, HOT,
+    // Selon le sujet, voir Subject.kt et Props.kt.
+    CODING, COUNTING, WRITING, COOKING, MUSIC, TRAVEL, TRANSLATING, PHOTO, PHONING, SUNNY, CLOUDY, RAINY, SNOWY, STORMY }
 
 /** Couleurs de la rainette, du haut vers le bas. Les mêmes bandes servent dans toute l’application. */
 internal val bandColors = intArrayOf(0xFFE4F24A.toInt(), 0xFFA5E53C.toInt(), 0xFF55CE4E.toInt(), 0xFF17A04C.toInt(), 0xFF0A6B3D.toInt())
@@ -35,7 +37,8 @@ internal class Pose {
     var tongue by v.slot(15)
     var lens by v.slot(16)
     /** Yeux agrandis par l’attention. */ var wide by v.slot(17)
-    companion object { const val COUNT = 18 }
+    /** Mains prises par un objet. */ var load by v.slot(18)
+    companion object { const val COUNT = 19 }
 }
 private class Slot(val at: Int) {
     operator fun getValue(pose: Any?, p: kotlin.reflect.KProperty<*>) = (pose as Pose).v[at]
@@ -58,7 +61,9 @@ internal fun aim(mood: Mood, t: Float, level: Float, out: Pose) = out.run {
                 in 8f..8.9f -> hop((s - 8f) / .9f, 5f)
                 in 11.4f..12.8f -> { lookX = 1f; lookY = -1f }
                 in 12.8f..13.1f -> { lookX = 1f; lookY = -1f; tongue = 1f; mouth = .5f }
-                in 13.1f..14.4f -> { joy = 1f; smile = 1f; throat = max(0f, sin((s - 13.1f) * 7f)) * .5f }
+                in 13.1f..14.4f -> { joy = 1f; smile = 1f }
+                // Son coassement, qui lui donne son nom.
+                in 14.8f..16.8f -> { val g = max(0f, sin((s - 14.8f) * 2 * PI.toFloat())); throat = g; squash = g * .8f; lid = if (g > .3f) .45f else 0f; smile = 1f }
             }
         }
         Mood.HELLO -> { hand = .75f + sin(t * 11f) * .25f; smile = 1f; mouth = .45f; tilt = sin(t * 2.6f) * .8f; if (t % 4f < .8f) hop(t % 4f / .8f, 4f) }
@@ -70,6 +75,20 @@ internal fun aim(mood: Mood, t: Float, level: Float, out: Pose) = out.run {
         Mood.HAPPY -> { joy = 1f; smile = 1f; mouth = .35f; if (t % 2.6f < .75f) hop(t % 2.6f / .75f, 6f) }
         Mood.SLEEPY -> { lid = 1f; squash = .9f + sin(t * 1.1f) * .5f; smile = .2f; throat = max(0f, sin(t * 1.1f)) * .35f }
         Mood.SAD -> { gloom = 1f; smile = -1f; lookY = .8f; lid = .35f; squash = .8f }
+        Mood.CODING -> { load = 1f; lookY = 1f; lookX = -1f + (t * 9f % 14f) / 7f; smile = .3f; lift = 0f; squash = sin(t * 16f) * .18f }
+        Mood.COUNTING -> { load = 1f; val s = t % 2.6f; if (s > 1.3f) { joy = 1f; smile = 1f } else { lookY = 1f; lookX = sin(t * 5f) * .6f; smile = .1f } }
+        Mood.WRITING -> { load = 1f; lookY = 1f; lookX = -1f + (t * .55f % 1f * 3f % 1f) * 2f; tilt = -.3f; smile = .5f }
+        Mood.COOKING -> { load = 1f; val p = t * .7f % 1f; lookY = if (p < .6f) 1f - 2.2f * sin(p / .6f * PI.toFloat()) else 1f; smile = 1f; squash = if (p < .1f) 1f else breath * .3f; mouth = if (p in .15f.. .5f) .3f else 0f }
+        Mood.MUSIC -> { joy = 1f; smile = 1f; tilt = sin(t * 5.2f) * .9f; squash = abs(sin(t * 5.2f)) * 1.2f; mouth = if (t % 5f > 3.4f) .3f + abs(sin(t * 7f)) * .3f else 0f }
+        Mood.TRAVEL -> { load = 1f; if (t % 5.8f < 3.4f) { lookY = 1f; lookX = sin(t * 2f) } else { lookY = -1f; lookX = sin(t * .9f); mouth = .3f }; smile = .8f }
+        Mood.TRANSLATING -> { val s = if ((t / 1.1f).toInt() % 2 == 0) -1f else 1f; lookX = s; lookY = -.6f; tilt = s * .6f; val m = abs(sin(t * 9f)) * .5f; mouth = m; throat = m * .6f; smile = .8f }
+        Mood.PHOTO -> { load = 1f; if (t % 2.4f < .3f) lid = 1f else { lookY = .5f; wide = .6f }; smile = .9f }
+        Mood.PHONING -> { load = 1f; lookX = .9f; lookY = .6f; tilt = .4f; smile = .6f; squash = breath * .3f }
+        Mood.SUNNY -> { smile = 1f; lid = .45f; tilt = sin(t * 1.6f) * .7f; mouth = if (t % 4f < 1.2f) .3f else 0f }
+        Mood.CLOUDY -> { val x = (t * 3.2f % 54f - 8f); lookX = ((x - 18f) / 12f).coerceIn(-1f, 1f); lookY = -1f; smile = .3f }
+        Mood.RAINY -> { load = 1f; squash = 1.5f + breath * .25f; lookY = -.4f; lookX = sin(t * .8f); smile = .7f }
+        Mood.SNOWY -> { tilt = sin(t * 34f) * .28f; squash = 1.1f; smile = if (t % 4f < 2f) .2f else .9f; lookY = -.5f; lookX = sin(t * .9f) }
+        Mood.STORMY -> { val flash = t % 1.9f < .5f; wide = if (flash) 1f else .2f; mouth = if (flash) .45f else 0f; squash = if (flash) 1.6f else .9f; lookY = -.8f; lookX = -.8f; smile = -.3f }
         Mood.HOT -> { heat = 1f; lid = .4f; mouth = .4f + abs(sin(t * 5f)) * .35f; smile = -.4f; squash = .5f + sin(t * 5f) * .4f }
     }
     if (mood != Mood.HAPPY && mood != Mood.SLEEPY && joy < .5f) { val b = t % 3.7f; if (b < .13f || b in .26f.. .37f) lid = 1f }
@@ -137,7 +156,7 @@ internal fun frog(pose: Pose, t: Float, mood: Mood, cells: IntArray = IntArray(F
     // Bras avant.
     for (side in intArrayOf(-1, 1)) {
         val x = 18 + side * 5 - if (side < 0) 1 else 0
-        val busy = (side > 0 && (pose.hand > .2f || pose.chin > .5f || pose.lens > .5f)) || pose.book > .5f
+        val busy = (side > 0 && (pose.hand > .2f || pose.chin > .5f || pose.lens > .5f)) || pose.book > .5f || pose.load > .5f
         if (!busy) { for (y in ground - 5..ground - 1) { put(x, y, skin[3]); put(x + side, y, skin[3]) }
             for (i in -1..2) put(x + side * i, ground, skin[4]); }
     }
@@ -217,9 +236,10 @@ internal fun frog(pose: Pose, t: Float, mood: Mood, cells: IntArray = IntArray(F
     }
     if (mood == Mood.HOT) for (i in 0..1) { val p = (t * .8f + i * .5f) % 1f; val x = if (i == 0) 33 else 2; val y = 8 + (p * 9).toInt(); put(x, y, SKY); put(x, y + 1, SKY); if (p > .3f) put(x + 1, y + 1, SKY) }
     if (mood == Mood.SAD) { val p = (t * .6f) % 1f; val y = (top + 6 + p * 11).toInt(); put((hx - 8).toInt(), y, SKY); put((hx - 8).toInt(), y + 1, SKY) }
+    Scene(cells, skin, hx, top, my, ground).prop(mood, t)
     if (mood == Mood.LISTENING) for (side in intArrayOf(-1, 1)) for (k in 0..1) if (((t * 3).toInt() + k) % 3 != 0) { val x = if (side < 0) 2 - k * 2 else 33 + k * 2; val r = 1 + k * 2; for (y in -r..r) put(x + if (abs(y) == r) -side else 0, 15 + y, bandColors[2 + k]) }
     return cells
 }
 
 /** Posture tenue quand les animations sont coupées, et pour l’icône. */
-internal fun stillPose(mood: Mood): Pair<Pose, Float> { val t = when (mood) { Mood.IDLE -> 1.2f; Mood.HAPPY -> 1.4f; Mood.HELLO -> 1.6f; Mood.THINKING -> 1.45f; Mood.READING -> .9f; else -> 1.3f }; return Pose().also { aim(mood, t, .6f, it) } to t }
+internal fun stillPose(mood: Mood): Pair<Pose, Float> { val t = when (mood) { Mood.IDLE -> 1.2f; Mood.HAPPY -> 1.4f; Mood.HELLO -> 1.6f; Mood.THINKING -> 1.45f; Mood.READING -> .9f; Mood.PHOTO -> 2.45f; Mood.STORMY -> 1.96f; Mood.CODING -> 4.2f; Mood.COOKING -> .5f; Mood.TRAVEL -> 2.6f; Mood.CLOUDY -> 6f; Mood.WRITING -> 1.4f; else -> 1.3f }; return Pose().also { aim(mood, t, .6f, it) } to t }

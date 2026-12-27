@@ -25,7 +25,7 @@ fun MemoryPage(app: MinotApplication, threads: Int, busy: Boolean, forgetAll: ()
             when (tab) {
                 0 -> {
                     Field(fresh, "Ajouter une information", { fresh = it.take(240) }) { Action(Glyph.PLUS, "Ajouter", fresh.isNotBlank()) { app.facts.add(fresh); fresh = "" } }
-                    Heading("Ce que Minot sait de toi / ${facts.size}")
+                    Heading("Ce que Groak sait de toi / ${facts.size}")
                     if (facts.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Mascot(Modifier.size(120.dp), Mood.LISTENING)
                         Text("Dis-moi « Retiens que… » dans une discussion.", Modifier.padding(top = 10.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant)

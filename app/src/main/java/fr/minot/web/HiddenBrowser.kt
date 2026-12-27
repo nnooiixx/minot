@@ -20,7 +20,7 @@ internal fun outside(addresses:List<String>, engine:String):List<HttpUrl> {
 
 /**
  * Recherche faite par le téléphone lui-même : le navigateur d’Android, sans affichage, ouvre le moteur comme le ferait l’utilisateur.
- * Si le moteur demande de prouver qu’on est humain, Minot n’insiste pas.
+ * Si le moteur demande de prouver qu’on est humain, Groak n’insiste pas.
  */
 internal class HiddenBrowser(private val context:Context) : Browser {
     @SuppressLint("SetJavaScriptEnabled")
@@ -37,7 +37,7 @@ internal class HiddenBrowser(private val context:Context) : Browser {
             view.webViewClient=object:WebViewClient() {
                 override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean =
                     publicUrl(request.url.toString())?.host?.let { it==page.host || it.endsWith("."+page.host) || page.host.endsWith(".$it") }!=true
-                // Sans cette réponse, la mort du navigateur fermerait Minot.
+                // Sans cette réponse, la mort du navigateur fermerait Groak.
                 override fun onRenderProcessGone(view:WebView,detail:RenderProcessGoneDetail):Boolean { lost.complete(Unit); return true }
                 override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError) { if(request.isForMainFrame) lost.complete(Unit) }
             }

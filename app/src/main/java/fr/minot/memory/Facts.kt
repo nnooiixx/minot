@@ -14,8 +14,8 @@ internal sealed interface MemoryOrder {
     data class Forget(val text: String) : MemoryOrder
 }
 
-private val keep = Regex("""(?is)^(?:minot[ ,]+)?(?:s'il te pla[iî]t[ ,]+)?(?:retiens|souviens-toi|souviens toi|n'oublie pas|note|mémorise|memorise|rappelle-toi)(?: bien)?(?: que | qu'|\s*:\s*)(.{3,240}?)[.! ]*$""")
-private val forget = Regex("""(?is)^(?:minot[ ,]+)?oublie(?: que | qu'|\s*:\s*| ce que je t'ai dit sur )(.{3,240}?)[.! ]*$""")
+private val keep = Regex("""(?is)^(?:(?:groak|groac|croak|minot)[ ,]+)?(?:s'il te pla[iî]t[ ,]+)?(?:retiens|souviens-toi|souviens toi|n'oublie pas|note|mémorise|memorise|rappelle-toi)(?: bien)?(?: que | qu'|\s*:\s*)(.{3,240}?)[.! ]*$""")
+private val forget = Regex("""(?is)^(?:(?:groak|groac|croak|minot)[ ,]+)?oublie(?: que | qu'|\s*:\s*| ce que je t'ai dit sur )(.{3,240}?)[.! ]*$""")
 private val name = Regex("""(?:^|[.!,;] *)(?i:je m'appelle|appelle-moi|mon prénom est) ([\p{L}][\p{L}'’-]{1,30}(?: \p{Lu}[\p{L}'’-]{1,30})?)""")
 private val habit = Regex("""(?is)^(je pr[ée]f[èe]re (?:que tu |des r[ée]ponses |les r[ée]ponses |qu'on ).{3,160}?|(?:r[ée]ponds|parle|tutoie|vouvoie)(?:-moi)? toujours .{3,160}?|(?:à partir de maintenant|désormais),? .{3,160}?)[.! ]*$""")
 

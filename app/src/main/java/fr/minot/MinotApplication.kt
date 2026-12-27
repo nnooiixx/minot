@@ -32,7 +32,7 @@ open class MinotApplication : Application() {
         Engines(LiteRtEngine(this, modelManager, accelerators, care) { s.options.value.window }, LlamaEngine(this, modelManager, accelerators, care, { s.options.value.window }), scope)
     } }
     private val guest by lazy { runCatching { File("/proc/self/cmdline").readText().trimEnd('\u0000').endsWith(":long") }.getOrDefault(false) }
-    /** Vrai si Android a arrêté Minot la dernière fois faute de mémoire, ou si le moteur a planté. */
+    /** Vrai si Android a arrêté Groak la dernière fois faute de mémoire, ou si le moteur a planté. */
     private fun starved(): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 30) return false
         val last = runCatching { getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 8).firstOrNull { it.processName == packageName } }.getOrNull()
@@ -58,7 +58,7 @@ open class MinotApplication : Application() {
     val phone by lazy { fr.minot.tools.Phone(this, vault, performer) }
     open val connectors by lazy { fr.minot.tools.Connectors(vault, scope) }
     private val upkeep = java.util.concurrent.atomic.AtomicBoolean()
-    /** Tâches de fond, lancées une seule fois à l’ouverture de Minot. */
+    /** Tâches de fond, lancées une seule fois à l’ouverture de Groak. */
     fun wake() {
         if (!upkeep.compareAndSet(false, true)) return
         downloads.resume()

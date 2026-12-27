@@ -26,7 +26,7 @@ data class Forecast(val place: String, val source: String, val now: Int, val sky
 /** [place] null : la ville manque. [span] : nombre de jours demandés. */
 internal data class WeatherAsk(val place: String?, val day: Int = 0, val span: Int = 1)
 
-private const val START = """^(?:(?:dis|hey|ok|salut|bonjour)[ ,]+)?(?:minot[ ,]+)?(?:(?:est-ce que |est-ce qu'|tu peux |peux-tu |dis-moi |donne(?:-moi)? |affiche |montre(?:-moi)? |cherche |regarde |et )*)"""
+private const val START = """^(?:(?:dis|hey|ok|salut|bonjour)[ ,]+)?(?:(?:groak|groac|croak|minot)[ ,]+)?(?:(?:est-ce que |est-ce qu'|tu peux |peux-tu |dis-moi |donne(?:-moi)? |affiche |montre(?:-moi)? |cherche |regarde |et )*)"""
 private fun rx(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 private val subject = rx(START + """(?:(?:quelle est |c'est quoi |quelles sont |il y a quoi comme )?(?:la |les )?(?:m[ée]t[ée]os?|pr[ée]visions?(?: m[ée]t[ée]o)?)(?!\p{L})|quel temps (?:fait-il|fera-t-il|il fait|il fera|va-t-il faire|il va faire)|(?:il fait|fait-il|il fera|fera-t-il) (?:quel temps|beau|froid|chaud|combien|quelle temp[ée]rature)|(?:va-t-il|il va|risque-t-il de|il risque de) (?:pleuvoir|neiger|faire (?:beau|froid|chaud))|il (?:pleut|neige|pleuvra|neigera)|pleut-il|quelle temp[ée]rature (?:fait-il|fera-t-il|il fait|il fera))""")
 private val whole = rx("""\b(?:de |pour |cette |toute )?(?:la )?semaine(?: prochaine)?\b|\b(?:les )?(?:\d+|sept) (?:prochains )?jours\b""")
@@ -142,7 +142,7 @@ internal fun norway(raw: String, place: String, zone: ZoneId): Forecast {
 
 internal fun dayLabel(date: String, index: Int): String = when (index) { 0 -> "Aujourd’hui"; 1 -> "Demain"; else -> SimpleDateFormat("EEEE", Locale.FRANCE).format(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(date)!!).replaceFirstChar(Char::uppercase) }
 
-/** Ce que Minot dit, écrit ou lu à voix haute. */
+/** Ce que Groak dit, écrit ou lu à voix haute. */
 internal fun Forecast.told(span: Int): String {
     fun wet(d: DayCast) = when {
         d.sky == Sky.SNOW -> "de la neige est attendue"

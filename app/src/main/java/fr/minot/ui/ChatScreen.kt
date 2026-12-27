@@ -43,7 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Ce que Minot sait faire, montré à l’accueil. [draft] prépare le message, sinon [kind] lance directement. */
+/** Ce que Groak sait faire, montré à l’accueil. [draft] prépare le message, sinon [kind] lance directement. */
 private data class Prompt(val art:Sprite,val name:String,val hint:String,val draft:String="",val kind:Int=0,val web:Boolean=false)
 private const val QUEST=1
 private const val WEATHER=2
@@ -113,6 +113,8 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
         edit(text)
         field.requestFocus()
     }
+    // Dès que tu écris, la grenouille se prépare au sujet.
+    val hint=remember(draft) { if(draft.length<4) null else subjectOf(draft)?.mood }
     val empty=state.current.messages.isEmpty() && state.ask==null && state.action==null && state.gate==null
     val downloading=selected?.downloading==true
     val installed=selected?.downloaded==true
@@ -128,7 +130,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(private) Mark(Glyph.LOCK,colors.primary,16.dp)
                     Column(Modifier.weight(1f,fill=false),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(if(private)"Discussion privée" else if(installed) fullName else "Minot",style=fonts.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(if(private)"Discussion privée" else if(installed) fullName else "Groak",style=fonts.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
                         state.accelerator?.takeIf { !private }?.let { Caption(it.label+if(state.filled>0 && !empty) " · ${state.filled} %" else "",colors.secondary) }
                     }
                     Mark(Glyph.DOWN,colors.onSurfaceVariant,15.dp)
@@ -148,8 +150,8 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                         val stage=(tall-(if(!installed) 330.dp else if(private) 262.dp else 334.dp)-(if(last!=null) 76.dp else 0.dp)).coerceIn(0.dp,300.dp)
                         if(stage>84.dp) Box(Modifier.fillMaxWidth().height(stage),contentAlignment=Alignment.BottomCenter) {
                             Horizon(Modifier.matchParentSize())
-                            Mascot(Modifier.padding(bottom=stage*.09f).size(stage*.68f).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },null,onClickLabel="Saluer Minot") { touch.confirm();tickled++ },
-                                if(tickled>0) (if(tickled%2==1) Mood.HAPPY else Mood.HELLO) else mascotMood(state,mic,draft.isNotEmpty()),halo=colors.background)
+                            Mascot(Modifier.padding(bottom=stage*.09f).size(stage*.68f).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },null,onClickLabel="Saluer Groak") { touch.confirm();tickled++ },
+                                if(tickled>0) (if(tickled%2==1) Mood.HAPPY else Mood.HELLO) else hint?.takeIf { typing && !state.busy } ?: mascotMood(state,mic,draft.isNotEmpty()),halo=colors.background)
                         }
                         Column(Modifier.padding(horizontal=18.dp)) {
                             Text(if(private)"Rien ne sera gardé." else greeting(name),Modifier.padding(top=16.dp).appear(0),style=fonts.headlineMedium)
@@ -213,7 +215,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
             if(!typing) {
                 VoiceBar(mic,voice::cancel){touch.confirm();voice.finish()}
             } else {
-                if(quest)Text("Minot explore plusieurs angles et rédige un rapport. Compte quelques minutes.",Modifier.padding(start=12.dp,end=12.dp,top=6.dp),color=colors.onSurfaceVariant,style=fonts.bodySmall)
+                if(quest)Text("Groak explore plusieurs angles et rédige un rapport. Compte quelques minutes.",Modifier.padding(start=12.dp,end=12.dp,top=6.dp),color=colors.onSurfaceVariant,style=fonts.bodySmall)
                 else if(online)WebHint(draft)
                 if(quotation.matches(draft)) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=6.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     quoteOrders.forEach { (label,order) -> Row(Modifier.tile(colors.primaryContainer,enabled=installed && !state.busy) { if(chat.send(draft.trim()+"\n\n"+order,decided=true)) { touch.confirm();edit("");focus.clearFocus() } }.heightIn(min=40.dp).padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically) { Text(label,style=fonts.titleSmall,color=colors.onPrimaryContainer) } }
@@ -228,7 +230,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                     Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused=it.isFocused }.semantics { contentDescription="Message" }.padding(horizontal=12.dp,vertical=9.dp),
                     textStyle=fonts.bodyLarge.copy(color=colors.onSurface),maxLines=5,
                     cursorBrush=SolidColor(Leaf)) { inner ->
-                    Box { if(draft.isEmpty())Text(if(quest)"Sur quoi enquêter ?" else "Écris à Minot…",style=fonts.bodyLarge,color=colors.onSurfaceVariant);inner() }
+                    Box { if(draft.isEmpty())Text(if(quest)"Sur quoi enquêter ?" else "Écris à Groak…",style=fonts.bodyLarge,color=colors.onSurfaceVariant);inner() }
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Action(Glyph.PLUS,"Ajouter une photo ou un document",!state.busy) { touch.tick();focus.clearFocus();adding=true }
@@ -243,7 +245,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                     when {
                         state.busy -> Action(Glyph.STOP,"Arrêter",tint=colors.background,fill=colors.onSurface){touch.tick();chat.stop()}
                         ready -> Action(Glyph.SEND,"Envoyer",state.reading==0,tint=OnLeaf,fill=Leaf,perform=::send)
-                        else -> Action(Glyph.CALL,"Parler avec Minot",tint=OnLeaf,fill=Leaf){touch.confirm();focus.clearFocus();go.call()}
+                        else -> Action(Glyph.CALL,"Parler avec Groak",tint=OnLeaf,fill=Leaf){touch.confirm();focus.clearFocus();go.call()}
                     }
                 }
             }
@@ -262,7 +264,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
     if(switching) ModelSwitcher(catalog,options.auto,state.busy,{ on -> app.settings.update { it.copy(auto=on) } },{ switching=false;go.pick(it) },{ switching=false;go.models() }) { switching=false }
 }
 
-/** Salut selon l’heure, avec le prénom si Minot le connaît. */
+/** Salut selon l’heure, avec le prénom si Groak le connaît. */
 internal fun greeting(name:String?,hour:Int=java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)):String =
     (when(hour) { in 5..17 -> "Bonjour"; in 18..22 -> "Bonsoir"; else -> "Encore debout" })+(if(name.isNullOrBlank()) "" else ", "+name)+(if(hour in 5..22) "." else " ?")
 
@@ -289,9 +291,10 @@ internal fun mascotMood(state:ChatUiState, mic:VoiceState, typing:Boolean=false)
     state.paused -> Mood.HOT
     state.error!=null || mic.error!=null -> Mood.SAD
     mic.mode==Mic.Listening || mic.mode==Mic.Starting -> Mood.LISTENING
-    state.webStatus?.contains("Lecture du document")==true || state.webStatus?.startsWith("Minot lit")==true || state.reading>0 -> Mood.READING
-    state.busy && state.webStatus!=null && !state.webStatus.startsWith("Minot réfléchit") -> Mood.SEARCHING
-    state.busy || mic.mode==Mic.Transcribing -> Mood.THINKING
+    state.webStatus?.contains("Lecture du document")==true || state.webStatus?.startsWith("Groak lit")==true || state.reading>0 -> Mood.READING
+    state.busy && state.webStatus!=null && !state.webStatus.startsWith("Groak réfléchit") -> workMood(state.webStatus) ?: Mood.SEARCHING
+    state.busy -> state.current.messages.lastOrNull { it.fromUser }?.text?.let(::subjectOf)?.mood ?: Mood.THINKING
+    mic.mode==Mic.Transcribing -> Mood.THINKING
     typing -> Mood.HAPPY
     java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) in 1..5 -> Mood.SLEEPY
     else -> Mood.IDLE
@@ -404,7 +407,7 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                 if(state.steps.isNotEmpty()) QuestCard(state.steps)
                 else Row(Modifier.animateItem(fadeInSpec=androidx.compose.animation.core.tween(220),placementSpec=null,fadeOutSpec=null),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                     Mascot(Modifier.size(74.dp),mascotMood(state,VoiceState()))
-                    Text(state.webStatus ?: if(state.loading)(if(state.checking)"Premier chargement : test de précision du GPU…" else "Chargement du modèle…") else "Minot réfléchit…",color=colors.onSurfaceVariant,style=fonts.bodyMedium)
+                    Text(state.webStatus ?: if(state.loading)(if(state.checking)"Premier chargement : test de précision du GPU…" else "Chargement du modèle…") else "Groak réfléchit…",color=colors.onSurfaceVariant,style=fonts.bodyMedium)
                 }
             }
             itemsIndexed(messages.asReversed(),key={_,m->m.id}) { position,m ->
@@ -442,7 +445,7 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                     } else if(m.notice!=null && !m.web) Text(m.notice,Modifier.padding(top=6.dp),style=fonts.bodySmall,color=colors.onSurfaceVariant)
                     // Les outils des anciens messages restent repliés.
                     val last=m.id==latest?.id
-                    if(writing) Row(Modifier.padding(top=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) { Mascot(Modifier.size(56.dp),Mood.SPEAKING,mouth={ chatter() });Loader(14.dp) }
+                    if(writing) Row(Modifier.padding(top=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) { Mascot(Modifier.size(64.dp),remember(question?.text,m.text.count { it=='`' }) { writingMood(question?.text.orEmpty(),m.text) } ?: Mood.SPEAKING,mouth={ chatter() });Loader(14.dp) }
                     else if(!m.fromUser || tools || last) Row(Modifier.padding(top=2.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=if(m.fromUser) Arrangement.End else Arrangement.Start) {
                         if(last || tools) {
                             Action(Glyph.COPY,"Copier",tint=colors.onSurfaceVariant){ touch.tick();copyText(context,m.text) }
@@ -453,7 +456,7 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                                 touch.tick()
                                 messages.lastOrNull{it.fromUser}?.let {retry(it)}
                             }
-                            if(last && !m.fromUser) { Spacer(Modifier.weight(1f));Mascot(Modifier.size(46.dp),if(state.aloud==m.id) Mood.SPEAKING else if(state.error!=null) Mood.SAD else Mood.IDLE,mouth={ if(state.aloud==m.id) chatter() else 0f }) }
+                            if(last && !m.fromUser) { Spacer(Modifier.weight(1f));Mascot(Modifier.size(if(m.card!=null) 72.dp else 46.dp),if(state.aloud==m.id) Mood.SPEAKING else if(state.error!=null) Mood.SAD else remember(m.card) { skyMood(m.card) } ?: Mood.IDLE,mouth={ if(state.aloud==m.id) chatter() else 0f }) }
                         } else Action(Glyph.MORE,"Outils du message",tint=colors.outline) { touch.tick();tools=true }
                     }
                     if(last && !m.fromUser && !state.busy && state.ask==null && state.action==null) follows(m,question).takeIf { it.isNotEmpty() }?.let { list ->

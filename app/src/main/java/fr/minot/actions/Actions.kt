@@ -5,7 +5,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Ce que Minot peut faire sur le téléphone. La demande est comprise par des règles, jamais par le modèle. */
+/** Ce que Groak peut faire sur le téléphone. La demande est comprise par des règles, jamais par le modèle. */
 sealed interface PhoneAction {
     data class Timer(val seconds: Int) : PhoneAction
     data class Alarm(val hour: Int, val minute: Int, val at: Long) : PhoneAction
@@ -114,7 +114,7 @@ private fun cut(text: String, range: IntRange) = (text.substring(0, range.first)
 private fun tidy(text: String) = text.replace(Regex("""^[\s,:.]+|[\s,.!;:]+$"""), "").replace(Regex("""(?i)^(?:de |d'|que |qu'|pour |à |:)\s*"""), "")
     .replace(Regex("""(?i)\s+(?:à|le|pour|de)$"""), "").trim().replaceFirstChar(Char::uppercase)
 
-private val polite = rx("""^(?:minot[ ,]+)?(?:s'il te pla[iî]t[ ,]+)?(?:(?:est-ce que )?tu peux |peux-tu |pourrais-tu |j'aimerais que tu |je veux que tu )?""")
+private val polite = rx("""^(?:(?:groak|groac|croak|minot)[ ,]+)?(?:s'il te pla[iî]t[ ,]+)?(?:(?:est-ce que )?tu peux |peux-tu |pourrais-tu |j'aimerais que tu |je veux que tu )?""")
 private val howTo = rx("""^(?:comment|pourquoi|quand|quel|quelle|qu'|que |c'est|explique|existe|y a-t-il)""")
 private val timer = rx("""\b(?:minuteurs?|minuterie|timer|compte à rebours)\b""")
 private val alarm = rx("""^(?:r[ée]veille[- ]moi|(?:met(?:s|tre)|r[èe]gle[r]?|programme[r]?|active[r]?) (?:un |une |mon |le |l')?(?:r[ée]veil|alarme))\b""")
@@ -179,7 +179,7 @@ internal fun PhoneAction.question(): String = when (this) {
     is PhoneAction.Reply -> text
 }
 internal fun PhoneAction.detail(): String = when (this) {
-    is PhoneAction.Timer, is PhoneAction.Alarm -> "Minot utilise l’application Horloge du téléphone."
+    is PhoneAction.Timer, is PhoneAction.Alarm -> "Groak utilise l’application Horloge du téléphone."
     is PhoneAction.Remind -> "Tu recevras une notification. Le rappel reste chiffré sur ton téléphone."
     is PhoneAction.Event -> "Ton agenda s’ouvrira avec l’événement rempli. Rien n’est enregistré sans toi."
     is PhoneAction.Message -> "« $body »\nTu choisis le destinataire et tu envoies toi-même."

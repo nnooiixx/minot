@@ -76,6 +76,10 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
         if(hidden) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { if(hidden) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
+    // Le menu ne doit jamais faire monter le clavier : le message en cours lâche la saisie dès que le menu bouge.
+    val focus=androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(drawer) { snapshotFlow { drawer.targetValue }.collect { if(it==DrawerValue.Open || drawer.isOpen) { focus.clearFocus(true);keyboard?.hide() } } }
     fun closeDrawer() { scope.launch { drawer.close() } }
     fun home() {
         prefs.edit { putBoolean("introduced",true) }
@@ -160,7 +164,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                 gesturesEnabled=(page==Page.Chat && mic.mode==Mic.Idle),
                 drawerContent={
                     ModalDrawerSheet(drawerContainerColor=colors.background,drawerShape=androidx.compose.ui.graphics.RectangleShape,modifier=Modifier.widthIn(max=340.dp).fillMaxWidth(.88f)) {
-                        LibraryDrawer(chatState,busy,{ changeThread(it) },{ changeThread(null,true) },{ key ->
+                        LibraryDrawer(chatState,busy,drawer.targetValue==DrawerValue.Open,{ changeThread(it) },{ changeThread(null,true) },{ key ->
                             drafts.remove(key);chat.delete(key)
                         },chat::rename,chat::pin,{closeDrawer();page=Page.Shelf},{browse(0)},{closeDrawer();page=Page.Memory},{closeDrawer();page=Page.Settings},::closeDrawer)
                     }

@@ -275,5 +275,5 @@ internal class HttpPages(
         if(payload.next!=null || payload.type=="image/svg+xml" || payload.bytes.size<40) return null
         return okio.ByteString.of(*payload.bytes).base64()
     }
-    private companion object { val AGENT="Minot/"+fr.minot.BuildConfig.VERSION_NAME+" (Android; +https://github.com/nnooiixx/minot)" }
+    private companion object { val AGENT="Groak/"+fr.minot.BuildConfig.VERSION_NAME+" (Android; +https://github.com/nnooiixx/groak)" }
 }

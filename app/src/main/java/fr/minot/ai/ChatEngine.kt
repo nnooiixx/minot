@@ -60,7 +60,7 @@ data class BenchResult(
 interface ChatEngine {
     val status: StateFlow<EngineStatus>
     fun contextTokens(model: AiModel): Int
-    /** Maximum accepté par le modèle, ou 0 s’il est inconnu. Minot en utilise moins pour ménager la mémoire. */
+    /** Maximum accepté par le modèle, ou 0 s’il est inconnu. Groak en utilise moins pour ménager la mémoire. */
     fun maxTokens(model: AiModel): Int = 0
     fun seesImages(model: AiModel): Boolean
     fun thinks(model: AiModel): Boolean = false
@@ -76,7 +76,7 @@ interface ChatEngine {
     suspend fun once(system: String, prompt: String, maxOutputTokens: Int): String
     fun cancel()
     suspend fun release()
-    /** Android réclame de la mémoire pendant que Minot est en arrière-plan. */
+    /** Android réclame de la mémoire pendant que Groak est en arrière-plan. */
     suspend fun trim() = release()
     suspend fun bench(model: AiModel, accelerator: Accelerator): BenchResult
     fun candidates(model: AiModel): List<Accelerator>
@@ -98,7 +98,7 @@ class LiteRtEngine(
     /** Le modèle garde le réglage de réflexion du début de la conversation : en changer impose de la rouvrir. */
     private class Live(val conversation: Conversation, val system: String, val thinks: Boolean, var tail: Long, var fresh: Boolean = false)
 
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "Minot-LLM") }.asCoroutineDispatcher()
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "Groak-LLM") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
     private val lock = Mutex()
     private val mutable = MutableStateFlow(EngineStatus())

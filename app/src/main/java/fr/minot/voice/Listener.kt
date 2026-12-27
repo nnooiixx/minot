@@ -34,7 +34,7 @@ class FloatStore(private val limit: Int) {
 
 /**
  * Repère le début et la fin d’une phrase à partir du volume, en s’adaptant au bruit ambiant.
- * En mode strict (Minot parle), il faut une voix plus forte et plus longue pour l’interrompre.
+ * En mode strict (Groak parle), il faut une voix plus forte et plus longue pour l’interrompre.
  */
 class Listener(
     private val silenceMs: Int = 750,

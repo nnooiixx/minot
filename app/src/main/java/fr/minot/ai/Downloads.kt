@@ -29,7 +29,7 @@ data class Transfer(
 /** Attente avant un nouvel essai : 3, 6, 12… 60 secondes. */
 internal fun retryDelay(attempt: Int): Long = (3_000L shl attempt.coerceIn(0, 5)).coerceAtMost(60_000L)
 
-/** Téléchargements indépendants de l’écran. Ils survivent à la fermeture de Minot et aux coupures de réseau. */
+/** Téléchargements indépendants de l’écran. Ils survivent à la fermeture de Groak et aux coupures de réseau. */
 class Downloads(private val app: MinotApplication, private val fetch: suspend (AiModel, (Long) -> Unit) -> Unit = { model, progress ->
     ModelDownloader { app.secrets.get(Secrets.HUGGING_FACE) }.download(model, app.modelManager.file(model)) { progress(it.downloadedBytes) }
 }, private val wait: suspend (Int) -> Unit = { delay(retryDelay(it)) }) {
@@ -48,7 +48,7 @@ class Downloads(private val app: MinotApplication, private val fetch: suspend (A
         saved.edit { putBoolean(model.id, mobile) }
         set(Transfer(model, app.modelManager.partialSize(model)))
         jobs[model.id] = app.scope.launch { run(model, mobile) }
-        // Refusé si Minot n’est pas à l’écran : le téléchargement continue alors tant qu’Android le permet.
+        // Refusé si Groak n’est pas à l’écran : le téléchargement continue alors tant qu’Android le permet.
         runCatching { ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java)) }
     }
 
@@ -110,7 +110,7 @@ class Downloads(private val app: MinotApplication, private val fetch: suspend (A
     private companion object { const val PATIENCE = 30 * 60 * 1000L }
 }
 
-/** Garde Minot actif pendant un téléchargement, avec une notification visible. */
+/** Garde Groak actif pendant un téléchargement, avec une notification visible. */
 class DownloadService : Service() {
     private val scope = MainScope()
     private var lock: PowerManager.WakeLock? = null

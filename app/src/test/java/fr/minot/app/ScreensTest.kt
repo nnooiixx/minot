@@ -81,7 +81,7 @@ class ScreensTest {
         rule.onNodeWithText("Surveiller les nouveautés").performScrollTo().performClick(); assertEquals(false, app.settings.options.value.watch); shot("detecteur-bas")
     }
     @Test fun chatWithMarkdownAndSources() {
-        app.fake.answer = { listOf("## Marseille\nIl fait **beau** aujourd’hui [1], avec un `mistral` modéré [2].\n\n| Moment | Ciel | Temp. |\n|:--|:-:|--:|\n| Matin | Clair | 9 |\n| Après-midi | Soleil | 14 |\n\n- Prends une veste\n  - légère\n\n```kotlin\nfun main() = println(\"Oh Minot !\") // salut\n```") }
+        app.fake.answer = { listOf("## Marseille\nIl fait **beau** aujourd’hui [1], avec un `mistral` modéré [2].\n\n| Moment | Ciel | Temp. |\n|:--|:-:|--:|\n| Matin | Clair | 9 |\n| Après-midi | Soleil | 14 |\n\n- Prends une veste\n  - légère\n\n```kotlin\nfun main() = println(\"Oh Groak !\") // salut\n```") }
         rule.setContent { MinotApp() }
         rule.onNodeWithText("On parle de quoi ?").assertIsDisplayed()
         shot("accueil")
@@ -90,7 +90,7 @@ class ScreensTest {
         wait("Chercher sur le Web ?")
         shot("accord-web")
         rule.onNodeWithText("Chercher").performClick()
-        wait("Oh Minot !")
+        wait("Oh Groak !")
         shot("reponse")
         rule.onNodeWithText("2 pages lues").performScrollTo().performClick()
         wait("Sources"); shot("sources", "Comparer")
@@ -106,12 +106,17 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Options de la discussion").performClick(); rule.onNodeWithText("Épingler").performClick()
         rule.onNodeWithContentDescription("Options de la discussion").performClick(); rule.onNodeWithText("Renommer").performClick()
         rule.onNodeWithContentDescription("Nom de la discussion").performTextReplacement("Restos du Vieux-Port"); rule.onNodeWithContentDescription("Enregistrer le nom").performClick()
-        wait("Restos du Vieux-Port"); rule.onNodeWithText("Épinglées".uppercase()).assertExists(); shot("menu")
+        wait("Restos du Vieux-Port"); rule.onNodeWithText("Épinglées".uppercase()).assertExists()
         rule.onNodeWithContentDescription("Fermer le menu").performClick()
-        rule.onNodeWithContentDescription("Menu").performClick()
+        // Le message tient la saisie, puis le menu s’ouvre : plus aucun champ ne doit la garder, sinon le clavier monte.
+        rule.onNodeWithContentDescription("Message").performClick(); rule.onNodeWithContentDescription("Message").assertIsFocused()
+        rule.onNodeWithContentDescription("Menu").performClick(); rule.waitForIdle()
+        rule.onAllNodes(isFocused() and hasSetTextAction()).assertCountEquals(0)
+        rule.onNodeWithContentDescription("Rechercher dans les discussions").assertDoesNotExist()
+        rule.onNodeWithText("Rechercher").performClick(); rule.onNodeWithContentDescription("Rechercher dans les discussions").assertIsFocused()
         rule.onNodeWithContentDescription("Rechercher dans les discussions").performTextInput("marseille")
         rule.mainClock.advanceTimeBy(400)
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Où manger à Marseille").fetchSemanticsNodes().size >= 2 }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Où manger à Marseille", substring = true).fetchSemanticsNodes().size >= 2 }
         shot("recherche")
         rule.onNodeWithText("Mémoire").performClick()
         wait("végétarien"); shot("memoire")
@@ -170,7 +175,7 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Retour").performClick()
         rule.onNodeWithText("Voix").performScrollTo().performClick(); shot("reglages-voix")
         rule.onNodeWithText("Assistant du téléphone").performScrollTo().performClick()
-        wait("Minot à la place de Gemini"); shot("assistant", "Minot à la place de Gemini")
+        wait("Groak à la place de Gemini"); shot("assistant", "Groak à la place de Gemini")
     }
     @Test fun contextSizeIsShown() {
         app.install("gemma4-e2b")
@@ -256,7 +261,7 @@ class ScreensTest {
         shot("fenetre")
     }
     @Test fun betaDialog() {
-        val beta = fr.minot.update.AppRelease("v0.8.1-beta.1", "Minot 0.8.1 bêta 1", "Quelques corrections.", "https://github.com/", fr.minot.update.UpdateAsset("Minot-0.8.1-beta.1.apk", "https://github.com/x", 62_000_000, "a"), true)
+        val beta = fr.minot.update.AppRelease("v0.8.1-beta.1", "Groak 0.8.1 bêta 1", "Quelques corrections.", "https://github.com/", fr.minot.update.UpdateAsset("Groak-0.8.1-beta.1.apk", "https://github.com/x", 62_000_000, "a"), true)
         rule.setContent { Frame { AppUpdateDialog(AppUpdateUiState(UpdateStatus.AVAILABLE, "0.8.0", beta, showDialog = true), {}, {}, {}, {}) } }
         rule.onNodeWithText("Tes discussions, ta mémoire et tes modèles restent en place.", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Installer la bêta").assertIsDisplayed(); shot("mise-a-jour-beta", "Installer la bêta")
@@ -282,9 +287,39 @@ class ScreensTest {
         rule.onNodeWithText("Terminer").assertIsDisplayed()
         shot("appel")
     }
+    /** Un historique rempli, de jour et de nuit : chaque sujet a son dessin. */
+    @Test fun fullLibrary() {
+        val now = System.currentTimeMillis(); val day = 86_400_000L
+        fun talk(id: Long, ask: String, answer: String, ago: Long, pin: Boolean = false) = fr.minot.memory.ThreadData(id, listOf(fr.minot.memory.ChatMessage(id * 10, ask, true), fr.minot.memory.ChatMessage(id * 10 + 1, answer, false)), updated = now - ago, pinned = pin)
+        val list = listOf(talk(1, "Où manger à Marseille ce soir ?", "Au Vieux-Port, tu as **trois bonnes adresses** à moins de 20 €.", 0, true), talk(2, "Écris un script Python qui trie mes photos", "Voici un script qui classe tes photos par date.", 60_000), talk(3, "Recette de crêpes pour six", "Mélange 500 g de farine et six œufs.", 120_000),
+            talk(4, "Météo à Lyon demain", "Demain à Lyon : pluie, entre 6 et 11 degrés.", day), talk(5, "Traduis ce message en anglais", "Here is the message.", day), talk(6, "Combien font 18 % de 240 ?", "43,2", 3 * day), talk(7, "Idées de week-end à Lisbonne", "Commence par l’Alfama.", 4 * day), talk(8, "Pourquoi le ciel est bleu ?", "À cause de la diffusion de la lumière.", 40 * day))
+        var dark by androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent { MinotTheme(dark, false, false) { Surface(Modifier.width(317.dp).fillMaxHeight(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+            LibraryDrawer(ChatUiState(current = list[1], recent = list), false, true, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}) } } }
+        shot("historique"); dark = true; shot("historique-nuit")
+        assertEquals(listOf(Subject.TALK, Subject.CODE, Subject.COOKING, Subject.WEATHER, Subject.LANGUAGE, Subject.MATHS, Subject.TRAVEL, Subject.TALK), list.map { it.subject() })
+    }
+    @Test fun theFrogActsOnTheSubject() {
+        assertNull(subjectOf("Quel est le code postal de Lyon ?")); assertNull(subjectOf("Bonjour, ça va ?"))
+        assertEquals(Subject.CODE, subjectOf("Écris un script en Python")); assertEquals(Subject.WRITING, subjectOf("Écris un mail à mon patron"))
+        assertEquals(Subject.MATHS, subjectOf("12 x 48")); assertEquals(Subject.WEATHER, subjectOf("Météo Marseille"))
+        assertEquals(Mood.CODING, writingMood("Aide-moi", "Voici :\n```html\n<p>")); assertNull(writingMood("Aide-moi", "Voici :\n```\na\n```\nfini"))
+        assertEquals(Mood.RAINY, fr.minot.web.Sky.RAIN.mood())
+        // Une discussion privée ne montre pas son sujet dans la notification.
+        val asked = ChatUiState(current = fr.minot.memory.ThreadData(1, listOf(fr.minot.memory.ChatMessage(1, "Recette de crêpes", true))), replying = true)
+        assertEquals(Mood.COOKING, fr.minot.live.liveStatus(asked)!!.mood); assertEquals(Mood.THINKING, fr.minot.live.liveStatus(asked.copy(current = asked.current.copy(private = true)))!!.mood)
+    }
     @OptIn(ExperimentalLayoutApi::class)
     @Test fun moods() {
-        rule.setContent { Frame { FlowRow(Modifier.padding(20.dp)) { Mood.entries.forEach { Column(Modifier.padding(8.dp)) { Mascot(Modifier.size(90.dp), it); androidx.compose.material3.Text(it.name) } } } } }
+        // Trois instants de chaque humeur, dessinés directement : la planche montre le mouvement.
+        val all = Mood.entries; val scale = 5; val across = 5; val w = FROG_W * scale + 14; val h = FROG_H * scale + 14
+        val sheet = Bitmap.createBitmap(w * across, h * ((all.size * 2 + across - 1) / across), Bitmap.Config.ARGB_8888); val canvas = android.graphics.Canvas(sheet); canvas.drawColor(0xFFF9FAF0.toInt()); val paint = android.graphics.Paint()
+        all.flatMap { listOf(it to stillPose(it).second, it to 15.05f) }.forEachIndexed { n, (mood, t) ->
+            val cells = frog(Pose().also { aim(mood, t, .6f, it) }, t, mood); assertTrue(mood.name, cells.count { it != 0 } > 300)
+            runs(cells, FROG_W) { x, y, length, color -> paint.color = color; canvas.drawRect(n % across * w + 7f + x * scale, n / across * h + 7f + y * scale, n % across * w + 7f + (x + length) * scale, n / across * h + 7f + (y + 1) * scale, paint) }
+        }
+        File("build/screens").mkdirs(); File("build/screens/mouvements.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        rule.setContent { Frame { FlowRow(Modifier.padding(20.dp)) { all.forEach { Mascot(Modifier.size(72.dp), it) } } } }
         shot("humeurs")
     }
 
@@ -301,7 +336,7 @@ class ScreensTest {
     @Test fun introductionInFourSteps() {
         app.settings.preferences.edit().putBoolean("introduced", false).commit()
         rule.setContent { MinotApp() }
-        wait("Salut, moi c’est Minot."); shot("intro-1")
+        wait("Salut, moi c’est Groak."); shot("intro-1")
         rule.onNodeWithContentDescription("Prénom").performTextInput("Nora")
         rule.onNodeWithText("Enchanté, Nora").performClick()
         wait("Quel cerveau je prends ?"); shot("intro-2")
@@ -360,6 +395,6 @@ class ScreensTest {
         view.draw(android.graphics.Canvas(image))
         File("build/screens").mkdirs()
         File("build/screens/widget.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        assertEquals("Demande à Minot…", view.findViewById<android.widget.TextView>(fr.minot.R.id.widget_field).text)
+        assertEquals("Demande à Groak…", view.findViewById<android.widget.TextView>(fr.minot.R.id.widget_field).text)
     }
 }

@@ -21,7 +21,7 @@ class ChatTest {
         assertTrue(emptyList<ChatMessage>().beforeLastQuestion().isEmpty())
     }
     @Test fun longTitlesAndMultilineMessages() {
-        val text = "Bonjour\n" + "Minot ".repeat(30)
+        val text = "Bonjour\n" + "Groak ".repeat(30)
         val chat = ThreadData(1L,listOf(ChatMessage(1L,text,true)))
         assertEquals(72,chat.title.length)
         assertFalse(chat.title.contains('\n'))

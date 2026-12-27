@@ -68,7 +68,7 @@ fun Welcome(items:List<ModelUiState>,ram:Long,name:String,start:(name:String,mod
                             Horizon(Modifier.matchParentSize().clip(MaterialTheme.shapes.large))
                             Mascot(Modifier.padding(bottom=26.dp).size(190.dp),if(called.isNotBlank()) Mood.HAPPY else Mood.HELLO,halo=colors.background)
                         }
-                        Text("Salut, moi c’est Minot.",Modifier.padding(top=26.dp).appear(1),style=fonts.displaySmall)
+                        Text("Salut, moi c’est Groak.",Modifier.padding(top=26.dp).appear(1),style=fonts.displaySmall)
                         Text("Ton IA vit dans ce téléphone. Elle répond même sans réseau.",Modifier.padding(top=10.dp,bottom=22.dp).appear(2),style=fonts.bodyLarge,color=colors.onSurfaceVariant)
                         Box(Modifier.appear(3)) { Field(called,"Ton prénom, si tu veux",{ called=it.take(40) },icon=Glyph.EDIT,name="Prénom") }
                     }
@@ -125,7 +125,7 @@ fun Welcome(items:List<ModelUiState>,ram:Long,name:String,start:(name:String,mod
                         Spacer(Modifier.height(20.dp))
                         listOf(Triple(Glyph.LOCK,"Tout est local","Discussions, photos et documents sont lus et chiffrés sur ce téléphone."),
                             if(way==2) Triple(Glyph.GLOBE,"Hors ligne","Je ne cherche jamais sur Internet, sauf si tu touches le bouton Web.") else Triple(Glyph.GLOBE,"Le Web, sans se dévoiler","Une recherche envoie seulement quelques mots, jamais la discussion."),
-                            Triple(Glyph.MIC,"Parle ou écris","Dicte, téléphone à Minot, montre-lui une photo ou un PDF."),
+                            Triple(Glyph.MIC,"Parle ou écris","Dicte, téléphone à Groak, montre-lui une photo ou un PDF."),
                             Triple(Glyph.EYE,"Garde un œil ouvert","Une IA peut se tromper. Vérifie ce qui compte.")).forEachIndexed { i,(glyph,title,text) ->
                             Row(Modifier.fillMaxWidth().appear(i+1).padding(vertical=12.dp)) {
                                 Box(Modifier.size(42.dp).clip(MaterialTheme.shapes.small).background(Bands[i]),contentAlignment=Alignment.Center) { Mark(glyph,if(i<3) OnLeaf else androidx.compose.ui.graphics.Color.White,21.dp) }

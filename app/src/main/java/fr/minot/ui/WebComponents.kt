@@ -54,7 +54,7 @@ internal fun WebHint(draft:String) {
         else when(val route=plan(draft)) {
             is WebPlan.Pages -> if(route.urls.size==1) "Lecture directe · "+route.urls.first().host
                 else "Lecture directe de "+route.urls.size+" pages · Aucune recherche"
-            is WebPlan.Search -> "Minot choisit les mots à chercher. Eux seuls quittent le téléphone."
+            is WebPlan.Search -> "Groak choisit les mots à chercher. Eux seuls quittent le téléphone."
             is WebPlan.Invalid -> route.reason
         }
     }
@@ -81,10 +81,10 @@ internal fun WebConsent(ask:WebAsk, answer:(agree:Boolean,always:Boolean)->Unit)
             Mascot(Modifier.size(60.dp),Mood.SEARCHING)
             Text(if(pages==null)"Chercher sur le Web ?" else "Ouvrir ce lien ?",style=fonts.titleMedium)
         }
-        ask.query?.let { Text("Minot veut chercher : « $it »",style=fonts.titleSmall,color=colors.secondary) }
+        ask.query?.let { Text("Groak veut chercher : « $it »",style=fonts.titleSmall,color=colors.secondary) }
         Text("« "+ask.text.take(160)+(if(ask.text.length>160)"…" else "")+" »",style=fonts.bodyMedium)
         Text(if(pages==null)"Ces mots seront envoyés à un moteur de recherche. Le reste de la discussion ne quitte pas ton téléphone."
-            else "Minot lira directement "+pages+". Ce site verra ton adresse IP.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+            else "Groak lira directement "+pages+". Ce site verra ton adresse IP.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick={touch.confirm();answer(true,false)},colors=ButtonDefaults.buttonColors(Leaf,OnLeaf),shape=MaterialTheme.shapes.medium) { Text(if(pages==null)"Chercher" else "Ouvrir") }
             TextButton(onClick={answer(false,false)}) { Text("Répondre sans") }

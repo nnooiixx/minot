@@ -22,7 +22,7 @@ interface KeyWrapper {
     fun unwrap(wrapped: ByteArray): ByteArray
 }
 
-/** Clé AES gardée par la puce de sécurité du téléphone. Elle n’est jamais lisible, même par Minot. */
+/** Clé AES gardée par la puce de sécurité du téléphone. Elle n’est jamais lisible, même par Groak. */
 class KeystoreWrapper(private val alias: String = "minot_vault") : KeyWrapper {
     private val store by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
 

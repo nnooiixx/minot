@@ -1,4 +1,4 @@
-name: Minot • Publier une bêta à chaque version
+name: Groak • Publier une bêta à chaque version
 # Une version = une bêta. Change distribution/version.txt et distribution/notes.md : le reste est automatique.
 # Bêtas et version stable partagent l’identifiant fr.minot et la même clé : une mise à jour garde les discussions et les modèles.
 on:
@@ -14,7 +14,7 @@ concurrency: minot-beta
 
 jobs:
   build:
-    if: github.repository == 'nnooiixx/minot'
+    if: github.repository_id == '1512809765'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -48,8 +48,8 @@ jobs:
           n=$((last + 1))
           {
             echo "tag=v$version-beta.$n"
-            echo "title=Minot $version bêta $n"
-            echo "apk=Minot-$version-beta.$n.apk"
+            echo "title=Groak $version bêta $n"
+            echo "apk=Groak-$version-beta.$n.apk"
             echo "number=$n"
             echo "name=$version-beta.$n"
           } >> "$GITHUB_OUTPUT"
@@ -112,7 +112,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - name: Signer et vérifier que cette bêta met à jour Minot
+      - name: Signer et vérifier que cette bêta met à jour Groak
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -136,7 +136,7 @@ jobs:
             --out "dist/$APK" input/unsigned.apk
           "$tools/apksigner" verify --verbose --print-certs "dist/$APK" | tee verify.log
           fingerprint=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' verify.log)
-          if [[ "$fingerprint" != "$(cat input/certificate.sha256)" ]]; then echo "::error::Cette clé n’est pas celle de Minot : Android refuserait la mise à jour."; exit 1; fi
+          if [[ "$fingerprint" != "$(cat input/certificate.sha256)" ]]; then echo "::error::Cette clé n’est pas celle de Groak : Android refuserait la mise à jour."; exit 1; fi
           "$tools/aapt2" dump badging "dist/$APK" > version.log
           grep '^package: ' version.log | grep -F "name='fr.minot'" | grep -F "versionName='$NAME'"
           if grep '^application-debuggable' version.log; then exit 1; fi
@@ -157,7 +157,7 @@ jobs:
             fi
           done
           {
-            echo "**Version de test.** Télécharge **$APK** et ouvre-le. Elle met à jour Minot : tes discussions et tes modèles restent en place."
+            echo "**Version de test.** Télécharge **$APK** et ouvre-le. Elle met à jour Groak : tes discussions et tes modèles restent en place."
             echo
             cat input/notes.md
             printf '\nSHA-256 : `%s`\n' "$(sha256sum "dist/$APK" | cut -d' ' -f1)"

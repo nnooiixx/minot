@@ -36,14 +36,14 @@ fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Un
     }
     val hearing = state.phase == Phase.Listening || state.phase == Phase.Hearing
     Box(Modifier.fillMaxSize()) {
-        // La houle suit ta voix, puis celle de Minot.
+        // La houle suit ta voix, puis celle de Groak.
         val level by rememberUpdatedState(state.level)
         Swell(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp)) { if (hearing) level else if (state.phase == Phase.Speaking) mouth() else 0f }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Caption("Conversation vocale", colors.primary)
             Text(title, Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = fonts.headlineMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.weight(1f))
-            Mascot(Modifier.size(260.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Interrompre Minot") { touch.confirm(); tap() }, when (state.phase) {
+            Mascot(Modifier.size(260.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Interrompre Groak") { touch.confirm(); tap() }, when (state.phase) {
                 Phase.Listening, Phase.Hearing -> Mood.LISTENING
                 Phase.Thinking, Phase.Preparing, Phase.Off -> Mood.THINKING
                 Phase.Speaking -> Mood.SPEAKING

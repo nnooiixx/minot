@@ -1,5 +1,5 @@
-name: Minot • Publier une version stable
-# Écrire un numéro de version dans distribution/stable.txt la publie pour tout le monde : les Minot installés la proposent.
+name: Groak • Publier une version stable
+# Écrire un numéro de version dans distribution/stable.txt la publie pour tout le monde : les Groak installés la proposent.
 # La clé vient des secrets MINOT_KEYSTORE (fichier .p12 en base64) et MINOT_KEYSTORE_PASSWORD.
 on:
   push:
@@ -13,13 +13,13 @@ concurrency: minot-stable
 jobs:
   # Contrôle rapide des secrets, avant une longue compilation.
   key:
-    if: github.repository == 'nnooiixx/minot'
+    if: github.repository_id == '1512809765'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Vérifier que la clé est celle de Minot
+      - name: Vérifier que la clé est celle de Groak
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,7 +40,7 @@ jobs:
           fi
           expected=$(gh api "repos/$GITHUB_REPOSITORY/contents/distribution/certificate.sha256?ref=$GITHUB_SHA" --jq .content | base64 -d | tr -d '[:space:]')
           actual=$(keytool -exportcert -alias minot -keystore "$key" -storetype PKCS12 -storepass:file "$pass" 2> /dev/null | sha256sum | cut -d' ' -f1)
-          if [[ "$actual" != "$expected" ]]; then echo "::error::Cette clé n’est pas celle de Minot 0.5 : Android refuserait la mise à jour."; exit 1; fi
+          if [[ "$actual" != "$expected" ]]; then echo "::error::Cette clé n’est pas celle de Groak 0.5 : Android refuserait la mise à jour."; exit 1; fi
           echo "La clé et son mot de passe sont corrects." | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
@@ -131,7 +131,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - name: Signer et vérifier l’identité de Minot
+      - name: Signer et vérifier l’identité de Groak
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -154,7 +154,7 @@ jobs:
             --out dist/minot-app.apk input/unsigned.apk
           "$tools/apksigner" verify --verbose --print-certs dist/minot-app.apk | tee verify.log
           fingerprint=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' verify.log)
-          if [[ "$fingerprint" != "$(cat input/certificate.sha256)" ]]; then echo "::error::Cette clé n’est pas celle de Minot 0.5 : Android refuserait la mise à jour."; exit 1; fi
+          if [[ "$fingerprint" != "$(cat input/certificate.sha256)" ]]; then echo "::error::Cette clé n’est pas celle de Groak 0.5 : Android refuserait la mise à jour."; exit 1; fi
           "$tools/aapt2" dump badging dist/minot-app.apk > version.log
           grep '^package: ' version.log | grep -F "name='fr.minot'" | grep -F "versionName='${TAG#v}'"
           if grep '^application-debuggable' version.log; then exit 1; fi
@@ -185,7 +185,7 @@ jobs:
       contents: write
       actions: read
     steps:
-      - name: Publier puis contrôler ce que Minot verra
+      - name: Publier puis contrôler ce que Groak verra
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -194,7 +194,7 @@ jobs:
         run: |
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" --name minot-stable --dir dist
-          gh release create "$TAG" dist/minot-app.apk --target "$GITHUB_SHA" --latest --title "Minot ${TAG#v}" --notes-file dist/notes.md
+          gh release create "$TAG" dist/minot-app.apk --target "$GITHUB_SHA" --latest --title "Groak ${TAG#v}" --notes-file dist/notes.md
           signed=$(sha256sum dist/minot-app.apk | cut -d' ' -f1)
           for attempt in 1 2 3 4 5 6; do
             if gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$TAG" --arg digest "sha256:$signed" \

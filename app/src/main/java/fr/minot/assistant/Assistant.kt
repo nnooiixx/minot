@@ -23,13 +23,13 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 
-/** Seul Android peut se lier à ces services. Il les appelle quand Minot est l’assistant choisi dans ses réglages. */
+/** Seul Android peut se lier à ces services. Il les appelle quand Groak est l’assistant choisi dans ses réglages. */
 class MinotAssistant : VoiceInteractionService()
 
 class MinotSessions : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = Session(this)
 
-    /** Ouvre la conversation vocale. Minot ne lit pas l’écran en cours et ne demande pas de capture. */
+    /** Ouvre la conversation vocale. Groak ne lit pas l’écran en cours et ne demande pas de capture. */
     private class Session(context: Context) : VoiceInteractionSession(context) {
         override fun onCreate() { super.onCreate(); if (Build.VERSION.SDK_INT >= 26) setUiEnabled(false) }
         override fun onShow(args: Bundle?, showFlags: Int) {

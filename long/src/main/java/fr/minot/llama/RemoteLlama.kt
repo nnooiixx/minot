@@ -11,7 +11,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Ce que Minot demande au moteur long. */
+/** Ce que Groak demande au moteur long. */
 interface LlamaPort {
     val alive: Boolean
     /** Démarre un moteur neuf. Renvoie le nom du GPU, ou une chaîne vide. */
@@ -43,7 +43,7 @@ interface LlamaPort {
 /** Le moteur a disparu. [crash] : ses derniers mots, ou null si Android l’a arrêté, presque toujours pour récupérer de la mémoire. */
 class LongLost(val crash: String?, val hung: Boolean = false) : RuntimeException(if (hung) "bloqué" else crash?.lineSequence()?.firstOrNull() ?: "arrêté par Android")
 
-/** Parle au moteur dans son processus. S’il plante, se bloque ou est arrêté, l’appel en cours lève [LongLost] et Minot continue. */
+/** Parle au moteur dans son processus. S’il plante, se bloque ou est arrêté, l’appel en cours lève [LongLost] et Groak continue. */
 class RemoteLlama(private val context: Context) : LlamaPort {
     private inner class Link : ServiceConnection {
         val ready = CountDownLatch(1)
@@ -56,14 +56,14 @@ class RemoteLlama(private val context: Context) : LlamaPort {
         override fun onServiceDisconnected(name: ComponentName?) {}
         override fun onNullBinding(name: ComponentName?) { ready.countDown() }
 
-        /** Compte des secondes vécues par Minot : si Android le met en pause, l’attente est suspendue aussi. */
+        /** Compte des secondes vécues par Groak : si Android le met en pause, l’attente est suspendue aussi. */
         fun watch() = Thread({
             while (link === this) {
                 Thread.sleep(1000)
                 val now = left
                 if (now > 1) left = now - 1 else if (now == 1) { hung = true; kill(); break }
             }
-        }, "Minot-garde").apply { isDaemon = true }.start()
+        }, "Groak-garde").apply { isDaemon = true }.start()
         fun kill() { if (pid > 0 && pid != Process.myPid()) Process.killProcess(pid) }
     }
 

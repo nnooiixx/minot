@@ -62,13 +62,13 @@ class AcceleratorStore(context: Context) {
     fun avoided(modelId: String, route: String) = preferences.getLong(avoidKey(modelId, route), 0) > System.currentTimeMillis()
     fun incidents(): List<String> = preferences.getString(INCIDENTS, null)?.split('\u0001').orEmpty()
 
-    // Refait à chaque version de Minot : une mise à jour du moteur peut corriger ou changer la précision.
+    // Refait à chaque version de Groak : une mise à jour du moteur peut corriger ou changer la précision.
     private fun precisionKey(modelId: String) = "precision:${fr.minot.BuildConfig.VERSION_CODE}:$modelId"
     /** Résultat du test de recopie sur GPU, ou null s’il n’a pas encore eu lieu. */
     fun precision(modelId: String): Precision? = preferences.getString(precisionKey(modelId), null)?.let { name -> Precision.entries.firstOrNull { it.name == name } }
     fun precision(modelId: String, value: Precision) = preferences.edit { putString(precisionKey(modelId), value.name) }
 
-    /** Marque posée pendant une réponse. Si Android arrête Minot faute de mémoire, [recover] réduit la fenêtre. */
+    /** Marque posée pendant une réponse. Si Android arrête Groak faute de mémoire, [recover] réduit la fenêtre. */
     fun answering(modelId: String?, window: Int = 0) = preferences.edit(commit = true) {
         if (modelId == null || window <= SMALL_WINDOW) remove(ANSWERING) else putString(ANSWERING, "$window:$modelId")
     }

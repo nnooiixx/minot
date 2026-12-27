@@ -31,7 +31,7 @@ internal fun List<ChatMessage>.recentPairs() = takeLast(16).windowed(2)
 internal fun List<ChatMessage>.beforeLastQuestion() =
     dropLastWhile { !it.fromUser }.dropLast(1)
 
-/** Demande d’accord avant une recherche que Minot juge utile. */
+/** Demande d’accord avant une recherche que Groak juge utile. */
 /** [query] : recherche demandée par le modèle, à la place des mots de l’utilisateur. */
 data class WebAsk(val text: String, val files: List<Attachment>, val oral: Boolean, val query: String? = null)
 
@@ -300,7 +300,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if(!agree) return no("l’utilisateur a refusé")
                 if(forever) app.connectors.change(connector.id) { it.copy(trusted=true) }
             }
-            mutable.update { it.copy(webStatus="Minot interroge ${connector.name}…") }
+            mutable.update { it.copy(webStatus="Groak interroge ${connector.name}…") }
             return app.connectors.use(connector,tool,arguments,room)
         }
         app.phone.missing(name,arguments)?.let { need ->
@@ -483,7 +483,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if((web && found.isEmpty() && !suggested && !picks && !agent) || !available) return@launch
 
                 val sees=withContext(Dispatchers.IO) { engine.seesImages(model) }
-                // Le modèle est chargé d’abord : la fenêtre réellement ouverte fixe ce que Minot peut lui donner à lire.
+                // Le modèle est chargé d’abord : la fenêtre réellement ouverte fixe ce que Groak peut lui donner à lire.
                 engine.load(model,sees && prompt.files.any { it.kind==Kind.IMAGE })
                 mutable.update { it.copy(loading=false) }
                 val thread=mutable.value.current
@@ -513,11 +513,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                             if(eyes!=null) {
                                 app.downloads.start(eyes)
                                 if(file.text.isBlank()) throw IllegalStateException("La vision de ce modèle se télécharge (560 Mo). Réessaie dès que c’est fini.")
-                                note("La vision se télécharge : en attendant, Minot lit seulement le texte de la photo.")
+                                note("La vision se télécharge : en attendant, Groak lit seulement le texte de la photo.")
                                 continue
                             }
                             if(file.text.isBlank()) throw IllegalStateException("Ce modèle ne voit pas les images et aucun texte n’a été trouvé. Choisis un modèle « Vision » dans Modèles.")
-                            note("Ce modèle ne voit pas les images : Minot répond à partir du texte lu dans la photo.")
+                            note("Ce modèle ne voit pas les images : Groak répond à partir du texte lu dans la photo.")
                         }
                     }
                 }
@@ -531,7 +531,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     if(select(pages,input,room/2,near).matched) body.appendLine(documentPrompt(file.name,pages,input,room/2,near)).also { if(chunks(pages).sumOf { c -> c.text.length }<=room/2) whole+=file.key }
                 }
                 val said=if(found.isEmpty()) fit(input,((limit-out-thinking-roughTokens(system)-300)*3-body.length).coerceAtLeast(900)) else input
-                if(said.length<input.length) note("Message très long : Minot a lu le début et la fin. Joins-le en document pour qu’il soit lu en entier.")
+                if(said.length<input.length) note("Message très long : Groak a lu le début et la fin. Joins-le en document pour qu’il soit lu en entier.")
                 val asked=when {
                     deep && found.isNotEmpty() -> questPrompt(said,found,((limit-out-roughTokens(system)-400)*2).coerceIn(1500,if(fast && exact) 18_000 else 9000))
                     making -> said+APP_ORDER
@@ -545,7 +545,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val past=recall(before.filter { it.id>thread.summarized || thread.summary.isBlank() },budget)
                 val question=body.toString()+recall(thread,before,past.from,input,rooms.echo,::note)+asked
                 show(pending)
-                if(images.isNotEmpty() && model.long) mutable.update { it.copy(webStatus="Minot regarde la photo…") }
+                if(images.isNotEmpty() && model.long) mutable.update { it.copy(webStatus="Groak regarde la photo…") }
                 var turns=past.turns
                 var text=question
                 var tail=before.lastOrNull()?.id ?: thread.id
@@ -555,9 +555,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 while(true) {
                     val request=ChatRequest(tail,step,system,turns,text,if(tail==(before.lastOrNull()?.id ?: thread.id)) images else emptyList(),out,thinking,asked=prompt.id,onThought={ piece ->
                         if(thought.length<12_000) thought.append(piece)
-                        if(answer.isEmpty()) mutable.update { it.copy(webStatus="Minot réfléchit… ${thought.length/6} mots") }
+                        if(answer.isEmpty()) mutable.update { it.copy(webStatus="Groak réfléchit… ${thought.length/6} mots") }
                     },onRead={ done,all ->
-                        if(all>1500) mutable.update { it.copy(webStatus=if(done<all) "Minot lit… ${done*100/all} % de ${all/1000}\u00a0000 tokens" else null) }
+                        if(all>1500) mutable.update { it.copy(webStatus=if(done<all) "Groak lit… ${done*100/all} % de ${all/1000}\u00a0000 tokens" else null) }
                     },documents=whole)
                     var told=0
                     fun speak() { if(oral && answer.length>told) { spoken.tryEmit(Spoken(replyId,answer.substring(told))); told=answer.length } }
@@ -581,14 +581,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                             is Wish.Connect -> {
                                 open=tool.connector
                                 if(open==null) uses=0
-                                mutable.update { it.copy(webStatus="Minot ouvre ${tool.connector?.name ?: "ses outils"}…") }
+                                mutable.update { it.copy(webStatus="Groak ouvre ${tool.connector?.name ?: "ses outils"}…") }
                                 text=tool.connector?.let { stepPrompt(it,input,if(limit>SMALL_WINDOW) 5000 else 2600) } ?: "Ce connecteur n’existe pas. Réponds à ma demande sans connecteur."
                             }
                             is Wish.Call -> {
                                 val done=use(open!!,tool.tool,tool.arguments,if(open?.id==PHONE) minOf(rooms.web,5000) else rooms.web.coerceIn(1500,6000))
                                 pending=pending.dropLast(1)+pending.last().let { it.copy(uses=it.uses+done) }
                                 show(pending)
-                                mutable.update { it.copy(webStatus="Minot réfléchit…") }
+                                mutable.update { it.copy(webStatus="Groak réfléchit…") }
                                 // Un refus ne se redemande pas.
                                 if(done.output=="l’utilisateur a refusé" || done.output=="l’accès n’a pas été autorisé") uses=0
                                 text=resultPrompt(done,uses==0)
@@ -615,7 +615,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     val free=mutable.value.current.messages.none { m -> m.uses.any { it.private } } ||
                         pass(Gate("Chercher sur le Web ?","Cette discussion contient des données de ton téléphone. Seuls ces mots partiraient vers un moteur de recherche.","Chercher",terms))
                     if(free) search(terms)
-                    mutable.update { it.copy(webStatus="Minot lit les pages…") }
+                    mutable.update { it.copy(webStatus="Groak lit les pages…") }
                     text=if(!free) input+"\n\n(Réponds sans chercher sur Internet.)" else if(found.isEmpty()) input+NOTHING else asQuestion(input,found,rooms.web,terms)
                     tail=step
                     step=history.nextId()
@@ -657,7 +657,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Recherche approfondie : le modèle choisit quatre angles, Minot les explore l’un après l’autre. */
+    /** Recherche approfondie : le modèle choisit quatre angles, Groak les explore l’un après l’autre. */
     private suspend fun investigate(input:String, before:List<ChatMessage>):Pair<List<Source>,List<String>> {
         fun steps(list:List<QuestStep>) = mutable.update { it.copy(steps=list,webStatus=null) }
         var list=listOf(QuestStep("Choisir les angles"))
@@ -717,7 +717,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 read++
             }
         } finally { mutable.update { it.copy(webStatus=null) } }
-        val done=notes.toString() to if(read==cut.size) "Document lu en entier, en $read parties." else "Téléphone chaud : Minot a lu $read parties sur ${cut.size}."
+        val done=notes.toString() to if(read==cut.size) "Document lu en entier, en $read parties." else "Téléphone chaud : Groak a lu $read parties sur ${cut.size}."
         if(read==cut.size && !mutable.value.current.private) { digests[file.key]=done; if(digests.size>3) digests.remove(digests.keys.first()) }
         return done
     }
@@ -733,7 +733,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         null -> null
     }
 
-    /** Résume ce qui ne tient plus dans la mémoire du modèle, quand Minot n’a rien d’autre à faire. */
+    /** Résume ce qui ne tient plus dans la mémoire du modèle, quand Groak n’a rien d’autre à faire. */
     private fun tidy(model:AiModel) {
         val thread=mutable.value.current
         val limit=engine.contextTokens(model)
@@ -767,9 +767,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if(s.current.private) history.delete(s.current)
     }
     private fun gateFor(need:String)=when(need) {
-        NOTICES -> Gate("Lire tes notifications ?","Active Minot dans la liste d’Android, puis reviens. Elles sont lues seulement quand tu le demandes et ne sont jamais envoyées.\nSi Android parle de « réglages restreints » : Réglages → Applications → Minot → ⋮ → Autoriser les paramètres restreints.","Ouvrir la liste",need=need)
-        android.Manifest.permission.READ_CALENDAR -> Gate("Lire ton agenda ?","Minot lit tes rendez-vous sur ton téléphone, seulement quand tu le demandes.","Autoriser",need=need)
-        android.Manifest.permission.READ_CONTACTS -> Gate("Lire tes contacts ?","Minot y cherche le numéro, sur ton téléphone. Rien n’est envoyé.","Autoriser",need=need)
+        NOTICES -> Gate("Lire tes notifications ?","Active Groak dans la liste d’Android, puis reviens. Elles sont lues seulement quand tu le demandes et ne sont jamais envoyées.\nSi Android parle de « réglages restreints » : Réglages → Applications → Groak → ⋮ → Autoriser les paramètres restreints.","Ouvrir la liste",need=need)
+        android.Manifest.permission.READ_CALENDAR -> Gate("Lire ton agenda ?","Groak lit tes rendez-vous sur ton téléphone, seulement quand tu le demandes.","Autoriser",need=need)
+        android.Manifest.permission.READ_CONTACTS -> Gate("Lire tes contacts ?","Groak y cherche le numéro, sur ton téléphone. Rien n’est envoyé.","Autoriser",need=need)
         else -> Gate("Afficher des notifications ?","Il faut cet accord pour que ton rappel apparaisse.","Autoriser",need=need)
     }
     internal companion object { private const val KEPT="Retenu : "

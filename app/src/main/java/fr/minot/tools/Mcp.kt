@@ -60,7 +60,7 @@ internal class Mcp(private val wire: McpWire = HttpWire()) {
     fun forget(url: String) { sessions.remove(url) }
 
     private suspend fun session(url: String, token: String): Session {
-        val me = JSONObject().put("name", "Minot").put("version", fr.minot.BuildConfig.VERSION_NAME)
+        val me = JSONObject().put("name", "Groak").put("version", fr.minot.BuildConfig.VERSION_NAME)
         val hello = JSONObject().put("jsonrpc", "2.0").put("id", ++number).put("method", "initialize")
             .put("params", JSONObject().put("protocolVersion", LEGACY).put("capabilities", JSONObject()).put("clientInfo", me))
         val reply = wire.send(url, auth(token), hello)
@@ -76,7 +76,7 @@ internal class Mcp(private val wire: McpWire = HttpWire()) {
     private suspend fun request(url: String, token: String, session: Session, method: String, params: JSONObject): JSONObject {
         val headers = auth(token) + head(session) + if (session.modern) mapOf("Mcp-Method" to method) + (params.optString("name").takeIf { it.isNotEmpty() }?.let { mapOf("Mcp-Name" to it) } ?: emptyMap()) else emptyMap()
         val asked = if (!session.modern) params else JSONObject(params.toString()).put("_meta", JSONObject().put("io.modelcontextprotocol/protocolVersion", MODERN)
-            .put("io.modelcontextprotocol/clientInfo", JSONObject().put("name", "Minot").put("version", fr.minot.BuildConfig.VERSION_NAME)).put("io.modelcontextprotocol/clientCapabilities", JSONObject()))
+            .put("io.modelcontextprotocol/clientInfo", JSONObject().put("name", "Groak").put("version", fr.minot.BuildConfig.VERSION_NAME)).put("io.modelcontextprotocol/clientCapabilities", JSONObject()))
         val reply = wire.send(url, headers, JSONObject().put("jsonrpc", "2.0").put("id", ++number).put("method", method).put("params", asked))
         reply.body?.optJSONObject("error")?.takeIf { reply.code in 200..299 }?.let { throw McpFailure("Le serveur répond : " + it.optString("message", "erreur").take(200)) }
         return reply.body?.optJSONObject("result")?.takeIf { reply.code in 200..299 } ?: throw refused(reply)
@@ -84,7 +84,7 @@ internal class Mcp(private val wire: McpWire = HttpWire()) {
     private fun head(s: Session) = buildMap { put("MCP-Protocol-Version", s.version); s.id?.let { put("Mcp-Session-Id", it) } }
     private fun auth(token: String) = if (token.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $token")
     private fun refused(r: McpReply) = McpFailure(when (r.code) {
-        401, 403 -> "Ce serveur refuse l’accès. Il demande un jeton, ou une connexion par compte que Minot ne sait pas encore faire."
+        401, 403 -> "Ce serveur refuse l’accès. Il demande un jeton, ou une connexion par compte que Groak ne sait pas encore faire."
         404, 405 -> "Aucun serveur MCP à cette adresse. Elle se termine souvent par /mcp."
         429 -> "Ce serveur a reçu trop de demandes. Réessaie plus tard."
         in 500..599 -> "Ce serveur est en panne (erreur ${r.code})."
@@ -140,7 +140,7 @@ internal class HttpWire(build: OkHttpClient.Builder.() -> Unit = {
     override suspend fun send(url: String, headers: Map<String, String>, body: JSONObject): McpReply {
         val target = publicUrl(url) ?: throw McpFailure("Il faut une adresse HTTPS accessible depuis Internet.")
         return suspendCancellableCoroutine { next ->
-            val call = client.newCall(Request.Builder().url(target).header("Accept", "application/json, text/event-stream").header("User-Agent", "Minot/" + fr.minot.BuildConfig.VERSION_NAME)
+            val call = client.newCall(Request.Builder().url(target).header("Accept", "application/json, text/event-stream").header("User-Agent", "Groak/" + fr.minot.BuildConfig.VERSION_NAME)
                 .apply { headers.forEach { (k, v) -> header(k, v) } }.post(body.toString().toRequestBody("application/json".toMediaType())).build())
             next.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {

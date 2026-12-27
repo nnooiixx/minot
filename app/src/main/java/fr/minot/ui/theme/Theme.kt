@@ -17,7 +17,7 @@ import fr.minot.R
 /** Vert vif des actions principales, et l’encre qui se pose dessus. */
 val Leaf = Color(0xFF55CE4E)
 val OnLeaf = Color(0xFF06210F)
-/** Les cinq bandes de Minot, du citron au sapin. */
+/** Les cinq bandes de Groak, du citron au sapin. */
 val Bands = listOf(Color(0xFFE4F24A), Color(0xFFA5E53C), Color(0xFF55CE4E), Color(0xFF17A04C), Color(0xFF0A6B3D))
 val Night = staticCompositionLocalOf { false }
 val Motion = staticCompositionLocalOf { true }

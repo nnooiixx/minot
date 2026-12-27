@@ -39,7 +39,7 @@ internal fun longRoutes(wanted: Int, free: Long, weights: Long, gpu: Boolean, pr
     sizes.forEachIndexed { i, size -> if (i == sizes.lastIndex || free >= longMegabytes(size) + 700) add(LongRoute(false, size)) }
 }
 
-/** Format de dialogue de Gemma 4. Les balises sont écrites par Minot, jamais par l’utilisateur ni par une page Web. */
+/** Format de dialogue de Gemma 4. Les balises sont écrites par Groak, jamais par l’utilisateur ni par une page Web. */
 internal object GemmaTurns {
     fun opening(system: String, thinking: Boolean) = "<bos>" to listOf("<|turn>system\n" + (if (thinking) "<|think|>" else ""), system.trim(), "<turn|>\n")
     const val USER = "<|turn>user\n"
@@ -81,7 +81,7 @@ class LlamaEngine(
     private class Mark(val id: Int, val position: Int, val tails: Set<Long>, val documents: Set<String> = emptySet())
     private class Live(val system: String, val thinks: Boolean, var tails: Set<Long>, @Volatile var documents: Set<String> = emptySet()) { val marks = ArrayDeque<Mark>() }
 
-    private val worker = Executors.newSingleThreadExecutor { Thread(null, it, "Minot-long", 8L shl 20) }.asCoroutineDispatcher()
+    private val worker = Executors.newSingleThreadExecutor { Thread(null, it, "Groak-long", 8L shl 20) }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
     private val lock = Mutex()
     private val mutable = MutableStateFlow(EngineStatus())
@@ -327,7 +327,7 @@ class LlamaEngine(
             } catch (error: LongLost) {
                 route?.let { blame(manager.models.first { m -> m.id == mutable.value.modelId }, it, error) }
                 shut()
-                throw IllegalStateException("Le moteur s’est arrêté pendant la lecture. Réessaie : Minot le rouvrira autrement.", error)
+                throw IllegalStateException("Le moteur s’est arrêté pendant la lecture. Réessaie : Groak le rouvrira autrement.", error)
             } finally { rest() }
         }
     }

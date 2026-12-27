@@ -15,7 +15,7 @@ data class ChatMessage(
     val web: Boolean = false, val sources: List<Source> = emptyList(),
     val notice: String? = null,
     val files: List<Attachment> = emptyList(),
-    /** Ce que Minot a retenu ou oublié à la demande de ce message. */
+    /** Ce que Groak a retenu ou oublié à la demande de ce message. */
     val memo: String? = null,
     /** Raisonnement écrit avant la réponse, s’il a été demandé. */
     val thought: String? = null,

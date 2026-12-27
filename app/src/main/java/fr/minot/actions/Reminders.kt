@@ -82,7 +82,7 @@ class Reminders(private val context: Context, private val vault: Vault) {
         val manager = NotificationManagerCompat.from(context)
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "Rappels", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        fun build(text: String) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notice).setContentTitle("Rappel de Minot").setContentText(text)
+        fun build(text: String) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notice).setContentTitle("Rappel de Groak").setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH)
         // L’écran verrouillé n’affiche pas le contenu si Android est réglé pour le masquer.
         val notice = build(reminder.text).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(build("Contenu masqué").build()).build()

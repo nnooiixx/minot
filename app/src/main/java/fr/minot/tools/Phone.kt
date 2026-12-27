@@ -35,7 +35,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 private fun p(name: String, kind: String, required: Boolean = true, note: String = "") = Param(name, kind, note, required)
-/** Ce que Minot sait faire sur le téléphone. */
+/** Ce que Groak sait faire sur le téléphone. */
 internal val PHONE_TOOLS = listOf(
     Tool("lampe", "allumer ou éteindre la lampe", listOf(p("etat", "\"on\" ou \"off\""))),
     Tool("volume", "régler le volume du son", listOf(p("niveau", "nombre", note = "de 0 à 100"))),
@@ -129,7 +129,7 @@ class Phone(private val context: Context, private val vault: Vault, private val 
         // Android réserve le silence complet aux applications autorisées à gérer « Ne pas déranger ».
         if (mode == "silence" && context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == false) {
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return "Android demande ton accord : active Minot dans cette liste, puis redemande-moi le silence." to false
+            return "Android demande ton accord : active Groak dans cette liste, puis redemande-moi le silence." to false
         }
         audio.ringerMode = when (mode) { "silence" -> AudioManager.RINGER_MODE_SILENT; "vibreur" -> AudioManager.RINGER_MODE_VIBRATE; else -> AudioManager.RINGER_MODE_NORMAL }
         return (if (mode == "silence") "Téléphone en silencieux." else if (mode == "vibreur") "Téléphone en vibreur." else "Sonnerie activée.") to true

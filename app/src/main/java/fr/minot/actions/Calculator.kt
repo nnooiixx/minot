@@ -7,7 +7,7 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
-private val ask = Regex("""(?i)^(?:minot[ ,]+)?(?:(?:peux-tu |tu peux )?calcule[rz]?(?:[- ]moi)?|combien (?:font|fait|ça fait|vaut|donne)|(?:ça fait |c'est )combien|quel est le r[ée]sultat de|que (?:font|vaut)|quelle est la (?=racine))\s*:?\s*""")
+private val ask = Regex("""(?i)^(?:(?:groak|groac|croak|minot)[ ,]+)?(?:(?:peux-tu |tu peux )?calcule[rz]?(?:[- ]moi)?|combien (?:font|fait|ça fait|vaut|donne)|(?:ça fait |c'est )combien|quel est le r[ée]sultat de|que (?:font|vaut)|quelle est la (?=racine))\s*:?\s*""")
 private val number = Regex("""\d{1,3}(?: \d{3})+(?:[,.]\d+)?|\d+(?:[.,]\d+)?""")
 private val wordy = listOf(
     Regex("""(?i)\b(?:la )?racine(?: carr[ée]e)?(?: de)?""") to "√", Regex("""(?i)\bau carr[ée](?!\p{L})""") to "^2", Regex("""(?i)\bau cube\b""") to "^3", Regex("""(?i)(?<!\p{L})(?:à la )?puissance\b""") to "^",

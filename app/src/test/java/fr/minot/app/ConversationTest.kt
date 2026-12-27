@@ -141,7 +141,7 @@ class ConversationTest {
     @Test fun aSpokenYesAllowsTheSearch() {
         assertTrue(chat.send("Quelle est la météo à Marseille ?", oral = true))
         assertTrue(chat.state.value.ask!!.oral)
-        // Répondre à voix haute interrompt d’abord Minot : la question doit rester posée.
+        // Répondre à voix haute interrompt d’abord Groak : la question doit rester posée.
         runBlocking { chat.stopAndWait() }
         assertEquals(true, fr.minot.voice.consent("Oui, vas-y."))
         chat.answerAsk(true); until("réponse orale") { !chat.state.value.busy }
@@ -237,17 +237,17 @@ class ConversationTest {
     @Test fun liveStatusFollowsTheAnswer() {
         val base = fr.minot.ui.ChatUiState(fr.minot.memory.ThreadData(1, listOf(fr.minot.memory.ChatMessage(1, "Explique la photosynthèse", true))), replying = true)
         fun of(s: fr.minot.ui.ChatUiState) = fr.minot.live.liveStatus(s)!!
-        assertEquals("Minot réfléchit" to "Explique la photosynthèse", of(base).let { it.title to it.text })
+        assertEquals("Groak réfléchit" to "Explique la photosynthèse", of(base).let { it.title to it.text })
         assertEquals(fr.minot.live.Stage.WAKE, of(base.copy(loading = true)).stage)
-        of(base.copy(webStatus = "Minot lit… 42 % de 12 000 tokens")).let { assertEquals(42, it.percent); assertEquals("42 %", it.chip); assertEquals(242, it.position) }
+        of(base.copy(webStatus = "Groak lit… 42 % de 12 000 tokens")).let { assertEquals(42, it.percent); assertEquals("42 %", it.chip); assertEquals(242, it.position) }
         assertEquals(fr.minot.live.Stage.SEARCH, of(base.copy(webStatus = "Recherche : « x »")).stage)
         val writing = base.copy(current = base.current.copy(messages = base.current.messages + fr.minot.memory.ChatMessage(2, "Les plantes captent la **lumière**.", false)))
-        of(writing).let { assertEquals("Minot t’écrit · 5 mots", it.title); assertEquals("Les plantes captent la lumière.", it.text) }
+        of(writing).let { assertEquals("Groak t’écrit · 5 mots", it.title); assertEquals("Les plantes captent la lumière.", it.text) }
         assertEquals("Discussion privée", of(writing.copy(current = writing.current.copy(private = true))).text)
         assertEquals("2/3", of(base.copy(steps = listOf(fr.minot.web.QuestStep("a", true, 2), fr.minot.web.QuestStep("b"), fr.minot.web.QuestStep("c"), fr.minot.web.QuestStep("Rédiger")))).chip)
         assertNull(fr.minot.live.liveStatus(base.copy(replying = false)))
         for (sdk in listOf(30, 36)) fr.minot.live.liveNotice(app, of(writing), 1f, fr.minot.live.Live.open(app), sdk).let { n ->
-            assertEquals("Minot t’écrit · 5 mots", n.extras.getCharSequence("android.title").toString())
+            assertEquals("Groak t’écrit · 5 mots", n.extras.getCharSequence("android.title").toString())
             assertEquals("Contenu masqué", n.publicVersion.extras.getCharSequence("android.text").toString()); assertEquals(1, n.actions.size)
         }
     }

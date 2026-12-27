@@ -115,7 +115,7 @@ fun BenchPage(model: AiModel?, busy: Boolean, back: () -> Unit) {
 internal fun report(app: MinotApplication, model: AiModel?, results: List<BenchResult>): String = buildString {
     val vitals = app.care.vitals.value
     val memory = android.app.ActivityManager.MemoryInfo().also { app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
-    appendLine("Rapport Minot ${fr.minot.BuildConfig.VERSION_NAME}")
+    appendLine("Rapport Groak ${fr.minot.BuildConfig.VERSION_NAME}")
     appendLine("Téléphone : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, puce ${deviceSoc() ?: "inconnue"}, ${memory.totalMem / 1_000_000_000} Go de mémoire")
     appendLine("État : température ${vitals.warmth}, statut Android ${vitals.thermal}/6, batterie ${vitals.battery} %${if (vitals.charging) " en charge" else ""}")
     appendLine("Modèle : ${model?.name ?: "aucun"}, moteur ${app.engine.status.value.let { s -> s.accelerator?.label?.plus(" ${s.window}") ?: "non chargé" }}")

@@ -27,7 +27,7 @@ import fr.minot.text.*
 import fr.minot.ui.theme.*
 
 internal fun copyText(context: Context, text: String) {
-    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Minot", text))
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Groak", text))
     if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copié", Toast.LENGTH_SHORT).show()
 }
 

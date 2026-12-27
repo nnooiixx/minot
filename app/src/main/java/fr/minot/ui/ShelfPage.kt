@@ -36,7 +36,7 @@ fun ShelfPage(app: MinotApplication, meaning: ModelUiState?, fetch: () -> Unit, 
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Mascot(Modifier.size(84.dp), if (reading > 0 || docs.isNotEmpty()) Mood.READING else Mood.IDLE)
-                Text("Ce que tu ranges ici, Minot peut le consulter dans toutes tes discussions. Chiffré sur ce téléphone.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+                Text("Ce que tu ranges ici, Groak peut le consulter dans toutes tes discussions. Chiffré sur ce téléphone.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
             } }
             item { Primary("Ajouter des documents", Glyph.PLUS, docs.size + reading < Shelf.LIMIT) { pick.launch(DOCUMENT_TYPES) } }
             item { Panel { Toggle("Chercher ici à chaque question", "Le bouton « Docs » du chat fait la même chose", options.shelf) { on -> app.settings.update { it.copy(shelf = on) } } } }
@@ -60,7 +60,7 @@ fun ShelfPage(app: MinotApplication, meaning: ModelUiState?, fetch: () -> Unit, 
             meaning?.let { item { Sense(it, working, fetch, pause); Spacer(Modifier.height(24.dp)) } }
         }
     }
-    removing?.let { doc -> Decision("Retirer ce document ?", "« ${doc.name} » quitte la bibliothèque de Minot. Le fichier d’origine n’est pas touché.", "Retirer", { removing = null }) { app.shelf.remove(doc); removing = null } }
+    removing?.let { doc -> Decision("Retirer ce document ?", "« ${doc.name} » quitte la bibliothèque de Groak. Le fichier d’origine n’est pas touché.", "Retirer", { removing = null }) { app.shelf.remove(doc); removing = null } }
 }
 
 @Composable
@@ -73,7 +73,7 @@ private fun Busy(text: String) = Row(verticalAlignment = Alignment.CenterVertica
 private fun Sense(item: ModelUiState, working: Boolean, fetch: () -> Unit, pause: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Heading("Recherche par le sens")
     Text(if (item.downloaded) "Active, dans tes documents et tes discussions. « Repas sans viande » retrouve « végétarien »."
-        else "Aujourd’hui, Minot cherche les mots exacts. Avec ce modèle facultatif, « repas sans viande » retrouve « végétarien ».", style = fonts.bodyMedium)
+        else "Aujourd’hui, Groak cherche les mots exacts. Avec ce modèle facultatif, « repas sans viande » retrouve « végétarien ».", style = fonts.bodyMedium)
     item.error?.let { Text(it, style = fonts.bodySmall, color = colors.error) }
     when {
         item.downloading -> { Meter(item.progress); OptionRow(Glyph.PAUSE, "Mettre en pause", if (item.waiting) "En attente du réseau" else "${item.progress} %", click = pause) }

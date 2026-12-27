@@ -1,14 +1,14 @@
-# Catalogue de modèles Minot
+# Catalogue de modèles Groak
 
 ## Principe
 
-Minot sépare la découverte des modèles de leur exécution. Le catalogue local de secours est défini dans `app/src/main/java/fr/minot/ai/MinotModelCatalog.kt`. `ModelCatalogRepository` actualise ensuite les métadonnées depuis l’API publique Hugging Face et conserve le dernier résultat dans les préférences privées de l’application.
+Groak sépare la découverte des modèles de leur exécution. Le catalogue local de secours est défini dans `app/src/main/java/fr/minot/ai/MinotModelCatalog.kt`. `ModelCatalogRepository` actualise ensuite les métadonnées depuis l’API publique Hugging Face et conserve le dernier résultat dans les préférences privées de l’application.
 
 La synchronisation est déclenchée au démarrage, avec un intervalle minimal de six heures. Le bouton d’actualisation force une nouvelle synchronisation. Une panne réseau ne supprime pas le catalogue local, et un modèle installé reste dans la liste même si son dépôt disparaît.
 
 ## Détecteur
 
-`HubSheet` choisit, parmi les dépôts récents et populaires de LiteRT Community, les modèles de discussion généralistes et un fichier par usage. La fiche du modèle d’origine donne les paramètres, la date, les langues et la popularité. `Detector` les note pour le téléphone (mémoire, place, fréquence du processeur) ; aucun nom de modèle n’est privilégié. `Examiner` fait passer un essai vérifiable sans autre modèle : vitesse, huit questions en français, image dessinée par Minot, phrase dite par la voix du téléphone. Un essai remplace les estimations. `CatalogWatch` relit la liste chaque jour en Wi-Fi et prévient une seule fois par modèle. Seule la liste publique est demandée : ni les caractéristiques du téléphone ni les résultats ne partent.
+`HubSheet` choisit, parmi les dépôts récents et populaires de LiteRT Community, les modèles de discussion généralistes et un fichier par usage. La fiche du modèle d’origine donne les paramètres, la date, les langues et la popularité. `Detector` les note pour le téléphone (mémoire, place, fréquence du processeur) ; aucun nom de modèle n’est privilégié. `Examiner` fait passer un essai vérifiable sans autre modèle : vitesse, huit questions en français, image dessinée par Groak, phrase dite par la voix du téléphone. Un essai remplace les estimations. `CatalogWatch` relit la liste chaque jour en Wi-Fi et prévient une seule fois par modèle. Seule la liste publique est demandée : ni les caractéristiques du téléphone ni les résultats ne partent.
 
 Limites : LiteRT-LM lit les nouvelles architectures seulement si le fichier est compatible avec la version embarquée ; le moteur GGUF n’accepte que la famille Gemma 4 ; les voix viennent d’Android.
 
@@ -36,7 +36,7 @@ Les tailles et empreintes initiales ont été relevées sur l’API Hugging Face
 
 ## Recherche par le sens
 
-EmbeddingGemma 2 270M (165 Mo, licence Apache 2.0, processeur uniquement) est facultatif. Il compare des textes et ne rédige rien. Minot le décharge après une minute d’inactivité.
+EmbeddingGemma 2 270M (165 Mo, licence Apache 2.0, processeur uniquement) est facultatif. Il compare des textes et ne rédige rien. Groak le décharge après une minute d’inactivité.
 
 ## Compatibilité et sécurité
 

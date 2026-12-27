@@ -13,7 +13,7 @@ class ActionsTest {
 
     @Test fun timers() {
         assertEquals(PhoneAction.Timer(600), ask("Mets un minuteur de 10 minutes"))
-        assertEquals(PhoneAction.Timer(600), ask("Minot, peux-tu lancer un minuteur de dix minutes ?"))
+        assertEquals(PhoneAction.Timer(600), ask("Groak, peux-tu lancer un minuteur de dix minutes ?"))
         assertEquals(PhoneAction.Timer(5400), ask("Lance un timer d’1 h 30"))
         assertEquals(PhoneAction.Timer(5400), ask("Minuteur 1 heure et demie"))
         assertEquals(PhoneAction.Timer(2700), ask("Minuteur trois quarts d’heure"))

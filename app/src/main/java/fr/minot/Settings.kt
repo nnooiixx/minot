@@ -28,7 +28,7 @@ data class Options(
     val shelf: Boolean = false,
     /** Proposer minuteurs, rappels, agenda et brouillons. */
     val actions: Boolean = true,
-    /** Laisser Minot choisir parmi les modèles installés. */
+    /** Laisser Groak choisir parmi les modèles installés. */
     val auto: Boolean = false,
     /** Proposer aussi les versions de test. */
     val betas: Boolean = BETA,

@@ -123,7 +123,7 @@ internal fun Stripe(modifier: Modifier = Modifier, height: Dp = 4.dp) {
         Bands.forEachIndexed { i, c -> val k = (shown.value * 1.8f - i * .2f).coerceIn(0f, 1f); drawRect(c, Offset(i * part, 0f), Size(part * k + .5f, size.height)) }
     }
 }
-/** Filet qui court pendant que Minot travaille. */
+/** Filet qui court pendant que Groak travaille. */
 @Composable
 internal fun Running(modifier: Modifier = Modifier) {
     val time by ticks(45)

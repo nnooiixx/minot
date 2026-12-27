@@ -61,7 +61,7 @@ internal fun plainText(text: String): String = text.lines().filterNot { it.trim(
 
 internal enum class Command { STOP, HANG_UP }
 internal fun command(text: String): Command? {
-    val words = text.fold().replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim().removePrefix("minot ").removeSuffix(" minot")
+    val words = text.fold().replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim().replace(Regex("^(?:groak|groac|croak|minot) | (?:groak|groac|croak|minot)$"), "")
     return when (words) {
         "stop", "arrete", "arrete toi", "tais toi", "chut", "silence", "ca suffit", "attends" -> Command.STOP
         "au revoir", "raccroche", "fin de l appel", "a plus", "a bientot", "bonne nuit", "merci au revoir" -> Command.HANG_UP

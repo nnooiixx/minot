@@ -90,7 +90,7 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
         if (!installer.canRequestInstall()) {
             installer.openInstallSettings()
             mutableState.update {
-                it.copy(error = "Autorise l’installation d’applications inconnues pour Minot, puis reviens dans l’application.")
+                it.copy(error = "Autorise l’installation d’applications inconnues pour Groak, puis reviens dans l’application.")
             }
             return
         }
@@ -111,12 +111,12 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
                 val destination = File(app.cacheDir, "updates/minot-$safeTag.apk")
                 val model = AiModel(
                     id = "app-update-$safeTag",
-                    name = "Minot ${release.tagName}",
+                    name = "Groak ${release.tagName}",
                     fileName = destination.name,
                     url = asset.downloadUrl,
                     sizeBytes = asset.sizeBytes,
                     sha256 = asset.sha256,
-                    description = "Mise à jour Minot",
+                    description = "Mise à jour Groak",
                 )
                 downloader.download(model, destination) { progress ->
                     mutableState.update {

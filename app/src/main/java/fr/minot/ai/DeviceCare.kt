@@ -43,13 +43,13 @@ internal fun paceFor(vitals: Vitals, cores: Int): Pace {
     val low = !vitals.charging && vitals.battery <= 15
     return when {
         vitals.heat >= 4 -> Pace(2, 192, background = false, smooth = false, allowed = false,
-            notice = "Ton téléphone est trop chaud. Minot fait une pause le temps qu’il refroidisse.")
+            notice = "Ton téléphone est trop chaud. Groak fait une pause le temps qu’il refroidisse.")
         vitals.heat == 3 -> Pace(2, 320, background = false, smooth = false,
             notice = "Téléphone chaud : réponses plus courtes pour le laisser refroidir.")
         // Tiède : un cœur de moins et rien en arrière-plan. La qualité des réponses ne change pas.
         vitals.heat == 2 -> Pace((full - 1).coerceAtLeast(2), 1536, background = false, smooth = true)
         low || vitals.saver -> Pace(2, 512, background = false, smooth = false,
-            notice = if (low) "Batterie faible : Minot économise l’énergie." else null)
+            notice = if (low) "Batterie faible : Groak économise l’énergie." else null)
         else -> Pace(full, 1536, background = vitals.charging || vitals.battery > 30, smooth = true)
     }
 }

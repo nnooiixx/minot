@@ -64,7 +64,7 @@ internal fun QuestCard(steps: List<QuestStep>) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Mascot(Modifier.size(64.dp), if (steps.size > 1 && steps.dropLast(1).all { it.done }) Mood.THINKING else Mood.SEARCHING)
-                Column { Text("Minot mène l’enquête", style = fonts.titleMedium); Text("${steps.sumOf { it.pages }} pages lues", style = fonts.bodySmall, color = colors.onSurfaceVariant) }
+                Column { Text("Groak mène l’enquête", style = fonts.titleMedium); Text("${steps.sumOf { it.pages }} pages lues", style = fonts.bodySmall, color = colors.onSurfaceVariant) }
             }
             val now = steps.indexOfFirst { !it.done }
             steps.forEachIndexed { i, step ->
@@ -151,7 +151,7 @@ internal fun AppCard(html: String, ready: Boolean, code: @Composable () -> Unit)
             Pixel(Sprite.CODE, Modifier.size(46.dp))
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(name, style = fonts.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(if (ready) "Isolée : ni Internet, ni accès à tes données" else "Minot code… ${html.lines().size} lignes", style = fonts.bodySmall, color = colors.onSurfaceVariant)
+                Text(if (ready) "Isolée : ni Internet, ni accès à tes données" else "Groak code… ${html.lines().size} lignes", style = fonts.bodySmall, color = colors.onSurfaceVariant)
             }
         }
         if (ready) {
@@ -181,7 +181,7 @@ private fun AppRunner(name: String, html: String, close: () -> Unit) = Dialog(cl
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                             if (request.url.scheme == "data") null else WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
-                        // Une page qui épuise la mémoire se ferme sans emporter Minot.
+                        // Une page qui épuise la mémoire se ferme sans emporter Groak.
                         override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { close(); return true }
                     }
                     loadDataWithBaseURL(null, sealed(html), "text/html", "utf-8", null)
@@ -194,7 +194,7 @@ private fun AppRunner(name: String, html: String, close: () -> Unit) = Dialog(cl
 // Suites proposées
 
 internal data class Follow(val label: String, val order: String, val quest: Boolean = false)
-/** Une seule touche pour continuer. Les propositions dépendent de ce que Minot vient de répondre. */
+/** Une seule touche pour continuer. Les propositions dépendent de ce que Groak vient de répondre. */
 internal fun follows(answer: ChatMessage, question: ChatMessage?): List<Follow> = when {
     answer.card != null -> listOf(Follow("Demain", "Et demain ?"), Follow("Ce week-end", "Et ce week-end ?"), Follow("La semaine", "Et la semaine ?"))
     appIn(answer.text) != null -> listOf(Follow("Plus joli", "Améliore le style de l’application : plus joli, plus moderne, avec des animations."), Follow("Corriger", "Ça ne marche pas bien. Corrige les erreurs de l’application."))

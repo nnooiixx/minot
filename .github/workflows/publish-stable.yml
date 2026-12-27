@@ -1,4 +1,4 @@
-name: Minot • Publier une version Android signée
+name: Groak • Publier une version Android signée
 on:
   push:
     branches: [minot-web-050]
@@ -12,7 +12,7 @@ concurrency: minot-stable
 
 jobs:
   publish:
-    if: github.repository == 'nnooiixx/minot' && github.ref == 'refs/heads/minot-web-050'
+    if: github.repository_id == '1512809765' && github.ref == 'refs/heads/minot-web-050'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -46,7 +46,7 @@ jobs:
           echo "TAG=v$version" >> "$GITHUB_ENV"
           echo "SOURCE=$revision" >> "$GITHUB_ENV"
 
-      - name: Vérifier les octets, la signature Android et le certificat de Minot
+      - name: Vérifier les octets, la signature Android et le certificat de Groak
         shell: bash
         run: |
           set -euo pipefail
@@ -72,13 +72,13 @@ jobs:
           cp distribution/notes.md notes.md
           printf '\nSHA-256 de l’APK\n\n%s\n\nSHA-256 du certificat de signature\n\n%s\n' "$signed" "$fingerprint" >> notes.md
 
-      - name: Publier puis contrôler le téléchargement accessible à Minot
+      - name: Publier puis contrôler le téléchargement accessible à Groak
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" minot-app.apk --target "$SOURCE" --latest --notes-file notes.md --title "Minot $TAG · Android"
+          gh release create "$TAG" minot-app.apk --target "$SOURCE" --latest --notes-file notes.md --title "Groak $TAG · Android"
           for attempt in 1 2 3 4 5; do
             if gh api "repos/$GH_REPO/releases/latest" > latest.json && \
               jq -e --arg tag "$TAG" --arg digest "sha256:$SIGNED" \

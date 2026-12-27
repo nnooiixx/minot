@@ -57,6 +57,12 @@ enum class Sprite(val rows: List<String>) {
     STORM(listOf("....SSSS....","..SSSSSNNN..",".SSSSSNNNNN.","SSSSNNNNNNMM","NNNNNNNMMMMM",".MMMMMMMMMM.",".C...YY...C.","C...YYA..C..","...YYYYA....","....YYA..C..",".C..YA..C...","C...A.......")),
     PHOTO(listOf("............","...DDDD.....","..DGGGGD.YY.",".DDDDDDDDDD.",".DGGWWWWGGD.",".DGWCCCCWGD.",".DGWCWCBWGD.",".DGWCCBBWGD.",".DGWCBBBWGD.",".DGGWWWWGGD.",".DDDDDDDDDD.","............")),
     BELL(listOf(".....YY.....","....YYYY....","...YWYYAA...","...YWYYAA...","..YYWYYAAA..","..YYYYYAAA..","..YYYYAAAO..",".YYYYYAAAOO.","YYYYAAAAOOOO","OOOOOOOORRRR","....RRRR....",".....DD.....")),
+    SLATE(listOf("RRRRRRRRRR","RIIIIIIIIR","RIWIIIIYIR","RWWWIIYIIR","RIWIIYIIIR","RIIIYIIIIR","RIIYIIWWWR","RIIIIIIIIR","RRRRRRRRRR","..........")),
+    POT(listOf("...S..S...","..S..S....","...S..S...","....DD....",".OOOOOOOO.","DDDDDDDDDD","DGGGGGGGGD",".GGGGGGGT.",".GGGGGGGT.","..TTTTTT..")),
+    NOTE(listOf("...GGGGGG.","...GGGGGG.","...G....G.","...G....G.","...G....G.","...G..BBB.",".BBB.BBBB.","BBBB.BBB..","BBB.......","..........")),
+    BUBBLES(listOf(".OOOOOO...","OOOOOOOO..","OOWWWWOO..","OOOOOOOO..",".OOOOOOFF.",".O..FFFFFF","....FFWWFF","....FFFFFF",".....FFFF.",".......F..")),
+    PAGE(listOf(".SSSSSS...",".SWWWWSS..",".SWWWWSSS.",".SWWWWWWS.",".SWRRRRWS.",".SWWWWWWS.",".SWRRRRWS.",".SWWWWWWS.",".SWRRWWWS.",".SSSSSSSS.")),
+    LEAF(listOf("..GG..GG..",".GWIGGWIG.",".GWWGGWWG.","GGGGGGGGGG","GIGGGGGGIG","GGIIIIIIGG",".GGGGGGGG.","..LLLLLL..",".TGLLLLGT.","TTT....TTT")),
 }
 private fun DrawScope.paint(rows: List<String>) {
     val scale = floor(min(size.width / rows.first().length, size.height / rows.size)).coerceAtLeast(1f)
@@ -94,7 +100,7 @@ internal inline fun runs(cells: IntArray, width: Int, draw: (x: Int, y: Int, len
 /**
  * La rainette. Chaque humeur vise une posture et le corps la rejoint en glissant : les changements d’humeur s’enchaînent sans coupure.
  * [halo] entoure la silhouette d’un liseré, pour la détacher d’un décor de même couleur.
- * [mouth] est lu à chaque image pendant que Minot parle : la bouche et la gorge suivent la voix.
+ * [mouth] est lu à chaque image pendant que Groak parle : la bouche et la gorge suivent la voix.
  */
 @Composable
 fun Mascot(modifier: Modifier = Modifier, mood: Mood = Mood.IDLE, mouth: () -> Float = { 0f }, halo: Color = Color.Unspecified) {
@@ -133,7 +139,7 @@ fun Mascot(modifier: Modifier = Modifier, mood: Mood = Mood.IDLE, mouth: () -> F
     }
 }
 /** Vivacité de chaque partie du corps, dans l’ordre de Pose : les paupières claquent, la tête s’incline doucement. */
-private val SPEED = floatArrayOf(16f, 16f, 45f, 30f, 28f, 14f, 20f, 26f, 60f, 26f, 8f, 20f, 20f, 3f, 3f, 40f, 20f, 10f)
+private val SPEED = floatArrayOf(16f, 16f, 45f, 30f, 28f, 14f, 20f, 26f, 60f, 26f, 8f, 20f, 20f, 3f, 3f, 40f, 20f, 10f, 30f)
 
 /** Les mêmes dessins hors de Compose, pour le widget et les raccourcis. */
 private fun bitmap(side: Int, background: Int, width: Int, height: Int, margin: Int, draw: (rect: (x: Int, y: Int, length: Int, color: Int) -> Unit) -> Unit): android.graphics.Bitmap {

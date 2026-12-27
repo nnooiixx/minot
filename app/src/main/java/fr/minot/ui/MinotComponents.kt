@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -257,13 +258,16 @@ fun Choices(labels:List<String>,index:Int,choose:(Int)->Unit) {
 }
 /** Champ de saisie d’une ligne, avec son icône. */
 @Composable
-internal fun Field(value:String,hint:String,change:(String)->Unit,modifier:Modifier=Modifier,icon:Glyph?=null,name:String?=null,hidden:Boolean=false,end:@Composable ()->Unit={}) {
+internal fun Field(value:String,hint:String,change:(String)->Unit,modifier:Modifier=Modifier,icon:Glyph?=null,name:String?=null,hidden:Boolean=false,grab:Boolean=false,end:@Composable ()->Unit={}) {
+    // [grab] : prend la saisie à l’apparition, seulement quand tu viens de demander ce champ.
+    val requester=remember { androidx.compose.ui.focus.FocusRequester() }
+    if(grab) LaunchedEffect(Unit) { requester.requestFocus() }
     var focused by remember { mutableStateOf(false) }
     val line by animateColorAsState(if(focused) Leaf else colors.outlineVariant,label="champ")
     Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer).border(1.dp,line,MaterialTheme.shapes.medium)
         .heightIn(min=50.dp).padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
         if(icon!=null) Mark(icon,colors.onSurfaceVariant,17.dp)
-        androidx.compose.foundation.text.BasicTextField(value,change,Modifier.weight(1f).onFocusChanged { focused=it.isFocused }.semantics { if(name!=null) contentDescription=name }.padding(horizontal=if(icon!=null) 11.dp else 0.dp,vertical=13.dp),
+        androidx.compose.foundation.text.BasicTextField(value,change,Modifier.weight(1f).focusRequester(requester).onFocusChanged { focused=it.isFocused }.semantics { if(name!=null) contentDescription=name }.padding(horizontal=if(icon!=null) 11.dp else 0.dp,vertical=13.dp),
             singleLine=true,visualTransformation=if(hidden) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions=if(hidden) androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default,textStyle=fonts.bodyLarge.copy(color=colors.onSurface),cursorBrush=androidx.compose.ui.graphics.SolidColor(Leaf)) { inner ->
             Box { if(value.isEmpty()) Text(hint,style=fonts.bodyLarge,color=colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis); inner() }

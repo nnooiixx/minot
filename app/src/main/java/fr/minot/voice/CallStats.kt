@@ -14,7 +14,7 @@ class CallStats {
         "$turns tour(s), transcription ${transcribe / turns} ms, premier son ${firstSound / turns} ms, $interruptions interruption(s), $echoes écho(s)"
 }
 
-/** Vrai si le micro a surtout capté la voix de Minot. */
+/** Vrai si le micro a surtout capté la voix de Groak. */
 internal fun echo(heard: String, said: String): Boolean {
     fun words(text: String) = Regex("[a-z0-9]{2,}").findAll(text.fold()).map { it.value }.toList()
     val mine = words(said).toSet()

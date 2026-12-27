@@ -165,7 +165,7 @@ internal fun windowAdvice(choice:Int,current:Int,cap:Int,accelerator:Accelerator
     val memory=String.format(java.util.Locale.FRANCE,"%.1f",(if(long) longMegabytes(current) else windowMegabytes(current,accelerator,precision))/1000f)
     return (if(cap in 1..current) "Taille réduite après un manque de mémoire. Choisis à nouveau une taille pour réessayer. " else "")+
         "Environ $memory Go de mémoire en plus du modèle. "+
-        (if(choice>16_384) "Plus tu lui donnes de texte, plus Minot lit longtemps et plus le téléphone peut chauffer. S’il manque de mémoire, Minot réduira la taille tout seul."
+        (if(choice>16_384) "Plus tu lui donnes de texte, plus Groak lit longtemps et plus le téléphone peut chauffer. S’il manque de mémoire, Groak réduira la taille tout seul."
          else if(choice==0) "Auto s’adapte à la mémoire de ton téléphone." else "La nouvelle taille s’applique au prochain message.")
 }
 
@@ -207,7 +207,7 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
                 }
                 Info("Contexte",size?.let { contextSize(it.first) } ?: if(item.downloaded) "Lecture…" else "Affiché après le téléchargement")
                 size?.takeIf { it.second>it.first }?.let { Info("Maximum du modèle",count(it.second)+" tokens") }
-                if(size!=null) Text("Le contexte, c’est ce que l’IA garde en tête : tes messages, ses réponses, les documents et les pages web. Au-delà, Minot résume le début et va rechercher les anciens échanges utiles.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                if(size!=null) Text("Le contexte, c’est ce que l’IA garde en tête : tes messages, ses réponses, les documents et les pages web. Au-delà, Groak résume le début et va rechercher les anciens échanges utiles.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
                 if(status.modelId==m.id && status.used>0) {
                     Info("Dernière réponse",count(status.used)+" tokens sur "+count(status.window))
                     Meter(status.used*100/status.window.coerceAtLeast(1))
@@ -232,7 +232,7 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
                 item.downloading -> {
                     Meter(item.progress)
                     Text(formatBytes(item.downloadedBytes)+" / "+formatBytes(m.sizeBytes)+" · "+item.progress+" %",style=fonts.bodyMedium)
-                    Text(if(item.waiting)"En attente du réseau. La reprise est automatique." else "Tu peux quitter Minot, le téléchargement continue.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                    Text(if(item.waiting)"En attente du réseau. La reprise est automatique." else "Tu peux quitter Groak, le téléchargement continue.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
                     Primary("Mettre en pause",Glyph.PAUSE,click=pause)
                 }
                 item.downloaded && m.role==ModelRole.MEANING -> Text("Installé et actif.",style=fonts.titleMedium,color=colors.secondary)

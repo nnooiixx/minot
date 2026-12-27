@@ -1,4 +1,4 @@
-name: Minot • Préparer une version stable hors ligne
+name: Groak • Préparer une version stable hors ligne
 on:
   push:
     branches: [minot-web-050]
