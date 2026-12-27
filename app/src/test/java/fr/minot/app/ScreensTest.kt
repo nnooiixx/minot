@@ -134,7 +134,27 @@ class ScreensTest {
         rule.onNodeWithText("Gemma 4 E2B").performClick()
         rule.onNodeWithText("Actif",substring=true).performClick()
         wait("4\u00a0096 tokens, environ 2\u00a0700 mots"); shot("contexte")
-        rule.onNodeWithText("32\u00a0768 tokens").assertExists()
+        rule.onNodeWithText("32\u00a0000 tokens").assertExists()
+        rule.onNodeWithText("16k").performScrollTo().performClick()
+        assertEquals(16_384, app.settings.options.value.window)
+        rule.onNodeWithText("Auto").assertExists()
+    }
+    @Test fun thinkingIsOptionalAndVisible() {
+        app.install("gemma4-e2b"); app.fake.thinks = true
+        rule.setContent { MinotApp() }
+        rule.runOnIdle { kotlinx.coroutines.runBlocking { app.fake.load(app.modelManager.models.first { it.id == "gemma4-e2b" }, false) } }
+        wait("Réfléchir")
+        rule.onNodeWithContentDescription("Réfléchir avant de répondre").performScrollTo().performClick(); shot("reflechir")
+        rule.onNodeWithContentDescription("Message").performTextInput("Combien de lapins ?")
+        rule.onNodeWithContentDescription("Envoyer").performClick()
+        wait("Voir la réflexion"); rule.onNodeWithText("Voir la réflexion").performClick()
+        wait("Je compte les pattes puis les têtes."); shot("reflexion")
+        assertEquals(1024, app.fake.requests.last().thinking)
+    }
+    @Test fun windowSizes() {
+        rule.setContent { Frame { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier) { WindowChoice(16_384, 32_000, true) {}; androidx.compose.material3.Text(windowAdvice(16_384, 16_384, 0)) } } }
+        for (name in listOf("Auto", "4k", "8k", "16k", "32k")) rule.onNodeWithText(name).assertIsDisplayed()
+        shot("fenetre")
     }
     @Test fun betaDialog() {
         val beta = fr.minot.update.AppRelease("v0.8.1-beta.1", "Minot 0.8.1 bêta 1", "Quelques corrections.", "https://github.com/", fr.minot.update.UpdateAsset("Minot-0.8.1-beta.1.apk", "https://github.com/x", 62_000_000, "a"), true)

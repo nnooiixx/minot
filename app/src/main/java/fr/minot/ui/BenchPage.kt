@@ -120,6 +120,7 @@ internal fun report(app: MinotApplication, model: AiModel?, results: List<BenchR
     appendLine("Téléphone : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, puce ${deviceSoc() ?: "inconnue"}, ${memory.totalMem / 1_000_000_000} Go de mémoire")
     appendLine("État : température ${vitals.thermal}/6, batterie ${vitals.battery} %${if (vitals.charging) " en charge" else ""}")
     appendLine("Modèle : ${model?.name ?: "aucun"}, moteur ${app.engine.status.value.accelerator?.label ?: "non chargé"}")
+    model?.let { m -> val s = app.engine.status.value; appendLine("Contexte : ${app.engine.contextTokens(m)} jetons sur ${app.engine.maxTokens(m)}, réglage ${app.settings.options.value.window}, limite ${app.accelerators.cap(m.id)}, dernière réponse ${s.used}, chiffres GPU ${app.engine.precision(m) ?: "non testés"}") }
     model?.let { m -> app.accelerators.blocked(m.id).takeIf { it.isNotEmpty() }?.let { appendLine("Moteurs écartés : " + it.joinToString { a -> a.label }) } }
     results.forEach { r -> appendLine("${r.accelerator.label} : " + (r.error ?: String.format(Locale.FRANCE, "lecture %.0f tok/s, génération %.1f tok/s, première réponse %.2f s, chargement %.2f s", r.prefill, r.decode, r.firstToken, r.load))) }
     append("Dernière conversation vocale : ${app.calls}")

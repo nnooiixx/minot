@@ -26,8 +26,14 @@ open class MinotApplication : Application() {
     val settings by lazy { Settings(this) }
     val modelManager by lazy { ModelManager(this) }
     val care by lazy { DeviceCare(this) }
-    val accelerators by lazy { AcceleratorStore(this) }
-    open val engine: ChatEngine by lazy { LiteRtEngine(this, modelManager, accelerators, care) }
+    val accelerators by lazy { AcceleratorStore(this).also { it.recover(starved()) } }
+    open val engine: ChatEngine by lazy { LiteRtEngine(this, modelManager, accelerators, care) { settings.options.value.window } }
+    /** Vrai si Android a arrêté Minot la dernière fois faute de mémoire, ou si le moteur a planté. */
+    private fun starved(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 30) return false
+        val last = runCatching { getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() }.getOrNull()
+        return last?.reason in setOf(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_SIGNALED)
+    }
     val downloads by lazy { Downloads(this) }
     val backups by lazy { Backups(this) }
     val calls = CallStats()

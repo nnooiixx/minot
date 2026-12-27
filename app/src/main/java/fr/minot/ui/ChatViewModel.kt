@@ -52,6 +52,11 @@ data class ChatUiState(
     val problem: String? = null,
     val care: String? = null,
     val paused: Boolean = false,
+    /** Le modèle chargé sait réfléchir avant de répondre. */
+    val thinks: Boolean = false,
+    val checking: Boolean = false,
+    /** Part du contexte occupée après la dernière réponse, en pourcentage. */
+    val filled: Int = 0,
 ) {
     val busy get() = loading || replying
 }
@@ -74,7 +79,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         scope.launch { history.library.collect { lib -> mutable.update { it.copy(recent=lib.threads,problem=lib.problem) } } }
-        scope.launch { engine.status.collect { s -> mutable.update { it.copy(loaded=s.modelId,accelerator=s.accelerator) } } }
+        scope.launch { engine.status.collect { s ->
+            val able=s.modelId?.let { id -> manager.models.firstOrNull { it.id==id } }?.let { m -> withContext(Dispatchers.IO) { engine.thinks(m) } }
+            mutable.update { it.copy(loaded=s.modelId,accelerator=s.accelerator,thinks=able ?: it.thinks,checking=s.checking,filled=if(s.window>0) s.used*100/s.window else 0) }
+        } }
         scope.launch { app.care.vitals.collect { val pace=app.care.pace; mutable.update { it.copy(care=pace.notice,paused=!pace.allowed) } } }
         preload()
     }
@@ -255,7 +263,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         history.save(mutable.value.current)
         turn=scope.launch {
             val answer = StringBuilder()
-            fun publish() { if(answer.isNotBlank()) show(pending + ChatMessage(replyId,answer.toString(),false)) }
+            val thought = StringBuffer()
+            fun publish() { if(answer.isNotBlank()) show(pending + ChatMessage(replyId,answer.toString(),false,thought=thought.toString().trim().takeIf { it.isNotEmpty() })) }
             fun note(text:String) { pending=pending.dropLast(1)+pending.last().let { it.copy(notice=listOfNotNull(it.notice,text).joinToString(" ")) } }
             var failed=false
             try {
@@ -272,18 +281,26 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 mutable.update { it.copy(webStatus=null) }
                 if((web && found.isEmpty() && !suggested) || !available) return@launch
 
+                val sees=withContext(Dispatchers.IO) { engine.seesImages(model) }
+                // Le modèle est chargé d’abord : la fenêtre réellement ouverte fixe ce que Minot peut lui donner à lire.
+                engine.load(model,sees && prompt.files.any { it.kind==Kind.IMAGE })
+                mutable.update { it.copy(loading=false) }
                 val limit=withContext(Dispatchers.IO) { engine.contextTokens(model) }
-                val room=((limit-700)*3/2).coerceIn(700,if(limit>2000) 5200 else 1200)
+                val fast=engine.status.value.accelerator!=Accelerator.CPU && pace.smooth
+                val exact=engine.status.value.accelerator!=Accelerator.GPU || engine.precision(model)!=Precision.LOOSE
+                val rooms=roomsFor(limit,fast,exact)
+                val room=rooms.reading
                 val body=StringBuilder()
                 val images=mutableListOf<ByteArray>()
-                val sees=withContext(Dispatchers.IO) { engine.seesImages(model) }
                 for(file in prompt.files) {
                     val bytes=history.fetch(file.key)
                     if(bytes==null) { note(file.name+" est introuvable."); continue }
                     if(file.kind==Kind.DOCUMENT) {
                         val pages=Pages.decode(bytes)
                         val share=room/prompt.files.size
-                        body.appendLine(documentPrompt(file.name,pages,input,share,sense(file,pages,input,share)))
+                        val notes=if(prompt.files.size==1 && wantsAll(input)) digest(file,pages,room,if(!fast) 6 else if(exact) 12 else 40) else null
+                        if(notes!=null) { body.append("Notes prises sur tout le document « ").append(file.name).appendLine(" » :").appendLine(notes.first.take(room)).appendLine("Fin des notes."); note(notes.second) }
+                        else body.appendLine(documentPrompt(file.name,pages,input,share,sense(file,pages,input,share)))
                     }
                     else {
                         if(sees) images+=bytes
@@ -301,16 +318,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     val near=sense(file,pages,input,room/2)
                     if(select(pages,input,room/2,near).matched) body.appendLine(documentPrompt(file.name,pages,input,room/2,near))
                 }
-                show(pending)
-                val question=body.toString()+asQuestion(input,found,room.coerceAtMost(3600))
                 val thread=mutable.value.current
-                val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
-                val system=systemPrompt(facts,thread.summary,oral)
                 val out=minOf(pace.maxOutputTokens,limit/3,if(oral) 260 else Int.MAX_VALUE)
-                val budget=(limit-roughTokens(system)-roughTokens(question)-images.size*300-out-120).coerceIn(0,limit/2)
+                val thinking=if(options.think && !oral && pace.smooth && withContext(Dispatchers.IO) { engine.thinks(model) }) minOf(1024,limit/4) else 0
+                val said=if(found.isEmpty()) fit(input,((limit-out-thinking-900)*3-body.length).coerceAtLeast(900)) else input
+                if(said.length<input.length) note("Message très long : Minot a lu le début et la fin. Joins-le en document pour qu’il soit lu en entier.")
+                val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
+                val system=systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary)
+                val asked=asQuestion(said,found,rooms.web)
+                val budget=(limit-roughTokens(system)-roughTokens(asked)-roughTokens(body.toString())-rooms.echo/3-images.size*300-out-thinking-120).coerceIn(0,limit*3/4)
                 val past=recall(before.filter { it.id>thread.summarized || thread.summary.isBlank() },budget)
-                engine.reply(model,ChatRequest(before.lastOrNull()?.id ?: thread.id,replyId,system,past.turns,question,images,out)).collect { chunk ->
-                    if(answer.isEmpty()) { mutable.update { it.copy(loading=false) } }
+                val question=body.toString()+recall(thread,before,past.from,input,rooms.echo,::note)+asked
+                show(pending)
+                val request=ChatRequest(before.lastOrNull()?.id ?: thread.id,replyId,system,past.turns,question,images,out,thinking) { piece ->
+                    if(thought.length<12_000) thought.append(piece)
+                    if(answer.isEmpty()) mutable.update { it.copy(webStatus="Minot réfléchit… ${thought.length/6} mots") }
+                }
+                engine.reply(model,request).collect { chunk ->
+                    if(answer.isEmpty()) { mutable.update { it.copy(loading=false,webStatus=null) } }
                     answer.append(chunk)
                     if(oral) spoken.emit(Spoken(replyId,chunk))
                     val now=SystemClock.elapsedRealtime()
@@ -346,6 +371,43 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(webStatus="Lecture du document…") }
         return try { app.finder.senses(file.key,pages,input) } finally { mutable.update { it.copy(webStatus=null) } }
     }
+    /** Ce qui n’est plus dans la mémoire du modèle mais éclaire la question : début de la discussion, ou autres discussions si l’utilisateur y renvoie. */
+    private suspend fun recall(thread:ThreadData, before:List<ChatMessage>, from:Long?, input:String, room:Int, note:(String)->Unit):String {
+        if(room<300) return ""
+        return try {
+            val terms=echoTerms(input)
+            val old=before.takeWhile { it.id!=from }
+            val here=if(old.size<2) emptyList() else app.finder.recollect(listOf(thread.copy(messages=old)),input,room)
+            if(here.isNotEmpty()) return echoPrompt(here,terms,false,room)
+            if(thread.private || !app.settings.options.value.memory || !asksPast(input)) return ""
+            val others=app.finder.recollect(mutable.value.recent.filter { it.id!=thread.id && !it.private },input,room)
+            if(others.isEmpty()) return ""
+            note("Retrouvé dans "+others.map { it.thread.title.take(40) }.distinct().joinToString(", ") { "« $it »" }+".")
+            echoPrompt(others,terms,true,room)
+        } catch(e:CancellationException) { throw e } catch(_:Exception) { "" }
+    }
+
+    /** Notes déjà prises, pour ne pas relire un long document à chaque nouvel essai. */
+    private val digests=LinkedHashMap<String,Pair<String,String>>()
+    /** Lit un long document partie par partie. Null si une seule lecture suffit ou s’il est vraiment trop long. */
+    private suspend fun digest(file:Attachment, pages:Pages, room:Int, most:Int):Pair<String,String>? {
+        digests[file.key]?.let { return it }
+        val cut=parts(pages,room,most) ?: return null
+        val notes=StringBuilder()
+        var read=0
+        try {
+            for((i,part) in cut.withIndex()) {
+                if(i>0 && app.care.vitals.value.thermal>=3) break
+                mutable.update { it.copy(webStatus="Lecture du document, partie ${i+1} sur ${cut.size}…") }
+                val text=engine.once(PART_SYSTEM,"Partie ${i+1} sur ${cut.size} du document « ${file.name} » :\n"+part,(room/3/cut.size).coerceIn(80,320))
+                notes.append("Partie ").append(i+1).append(" : ").appendLine(text)
+                read++
+            }
+        } finally { mutable.update { it.copy(webStatus=null) } }
+        val done=notes.toString() to if(read==cut.size) "Document lu en entier, en $read parties." else "Téléphone chaud : Minot a lu $read parties sur ${cut.size}."
+        if(read==cut.size && !mutable.value.current.private) { digests[file.key]=done; if(digests.size>3) digests.remove(digests.keys.first()) }
+        return done
+    }
     private suspend fun earlierDocument(before:List<ChatMessage>, input:String):Pair<Attachment,Pages>? {
         if(keywords(input).isEmpty()) return null
         val file=before.takeLast(10).flatMap { it.files }.lastOrNull { it.kind==Kind.DOCUMENT } ?: return null
@@ -361,22 +423,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Résume ce qui ne tient plus dans la mémoire du modèle, quand Minot n’a rien d’autre à faire. */
     private fun tidy(model:AiModel) {
         val thread=mutable.value.current
-        val budget=engine.contextTokens(model)/2
-        val past=recall(thread.messages.filter { it.id>thread.summarized },budget)
-        if(!past.complete) summarize(thread,past.from ?: Long.MAX_VALUE)
+        val limit=engine.contextTokens(model)
+        val messages=thread.messages.filter { it.id>thread.summarized }
+        if(recall(messages,if(limit>SMALL_WINDOW) limit*3/5 else limit*2/5).complete) return
+        // On résume nettement plus que nécessaire : chaque résumé oblige le modèle à relire la conversation.
+        summarize(thread,recall(messages,limit*3/10).from ?: Long.MAX_VALUE)
     }
     private fun summarize(thread:ThreadData, upTo:Long) {
         val s=mutable.value
         if(thread.private || !app.settings.options.value.summaries || !app.care.pace.background || s.loaded==null || (upTo==Long.MAX_VALUE && thread.messages.size<8)) return
         val limit=engine.contextTokens(live)
-        val (prompt,last)=summaryPrompt(thread,upTo,limit/2) ?: return
+        val rooms=roomsFor(limit,s.accelerator!=Accelerator.CPU)
+        val (prompt,last)=summaryPrompt(thread,upTo,minOf(limit/2,if(s.accelerator==Accelerator.CPU) 2500 else 8000),if(limit>SMALL_WINDOW) 1500 else 500) ?: return
         background?.cancel()
         background=scope.launch {
             delay(1500)
-            val text=try { engine.once(SUMMARY_SYSTEM,prompt,220) } catch(e:CancellationException) { throw e } catch(_:Exception) { return@launch }
+            val text=try { engine.once(summarySystem(rooms.summaryTokens),prompt,rooms.summaryTokens) } catch(e:CancellationException) { throw e } catch(_:Exception) { return@launch }
             if(text.length<20) return@launch
             val latest=mutable.value.let { if(it.current.id==thread.id) it.current else it.recent.firstOrNull { t -> t.id==thread.id } } ?: return@launch
-            val updated=latest.copy(summary=text.take(1600),summarized=last)
+            val updated=latest.copy(summary=text.take(rooms.summary),summarized=last)
             if(mutable.value.current.id==thread.id) mutable.update { it.copy(current=updated) }
             history.save(updated)
         }

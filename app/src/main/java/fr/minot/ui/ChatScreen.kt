@@ -107,7 +107,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                     if(private) Mark(Glyph.LOCK,colors.primary,16.dp) else if(!empty)Pixel(Sprite.MINOT,Modifier.size(24.dp))
                     Text(if(private)"Discussion privée" else if(installed) fullName else "Minot",style=fonts.titleMedium,maxLines=1,
                         overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false))
-                    state.accelerator?.takeIf { !private }?.let { Caption(it.label,colors.secondary) }
+                    state.accelerator?.takeIf { !private }?.let { Caption(it.label+if(state.filled>0 && !empty) " · ${state.filled} %" else "",colors.secondary) }
                     Mark(Glyph.DOWN,colors.onSurfaceVariant,17.dp)
                 }
             }
@@ -196,9 +196,11 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                             Attach(Glyph.BOOKS,"Bibliothèque de documents") { adding=false;focus.clearFocus();go.shelf() }
                         }
                     }
-                    if(shelf>0) ShelfSwitch(options.shelf,!state.busy) { on -> touch.tick();app.settings.update { it.copy(shelf=on) } }
-                    WebSwitch(online,!state.busy){touch.tick();setOnline(it)}
-                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
+                        if(shelf>0) ShelfSwitch(options.shelf,!state.busy) { on -> touch.tick();app.settings.update { it.copy(shelf=on) } }
+                        WebSwitch(online,!state.busy){touch.tick();setOnline(it)}
+                        if(state.thinks) ThinkSwitch(options.think,!state.busy) { on -> touch.tick();app.settings.update { it.copy(think=on) } }
+                    }
                     Action(Glyph.MIC,"Dicter un message",!state.busy,perform=::speak)
                     when {
                         state.busy -> Action(Glyph.STOP,"Arrêter",tint=colors.background,fill=colors.onSurface){touch.tick();chat.stop()}
@@ -320,7 +322,7 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
             if (state.busy && latest?.fromUser==true) item(key="thinking") {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Mascot(Modifier.size(38.dp),Mood.THINKING)
-                    Text(state.webStatus ?: if(state.loading)"Chargement du modèle…" else "Minot réfléchit…",color=colors.onSurfaceVariant,style=fonts.bodyMedium)
+                    Text(state.webStatus ?: if(state.loading)(if(state.checking)"Premier chargement : test de précision du GPU…" else "Chargement du modèle…") else "Minot réfléchit…",color=colors.onSurfaceVariant,style=fonts.bodyMedium)
                 }
             }
             itemsIndexed(messages.asReversed(),key={_,m->m.id}) { position,m ->
@@ -336,6 +338,7 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                     val bubble=if(m.fromUser)Modifier.fillMaxWidth(.90f).wrapContentWidth(Alignment.End)
                         .clip(RoundedCornerShape(19.dp,19.dp,5.dp,19.dp)).background(colors.surfaceVariant)
                         .padding(horizontal=16.dp,vertical=11.dp) else Modifier.fillMaxWidth()
+                    if(m.thought!=null && !writing) Thought(m.thought)
                     SelectionContainer(modifier=bubble) {
                         if(m.fromUser) Text(m.text,style=fonts.bodyLarge,color=colors.onSurface)
                         else MarkdownText(m.text,question?.sources?.size ?: 0) { number ->

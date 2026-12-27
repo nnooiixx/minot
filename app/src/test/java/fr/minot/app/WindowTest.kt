@@ -1,0 +1,138 @@
+package fr.minot.app
+
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import fr.minot.ai.*
+import fr.minot.docs.*
+import fr.minot.memory.*
+import fr.minot.ui.ChatViewModel
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = TestApp::class)
+class WindowTest {
+    private val app = ApplicationProvider.getApplicationContext<TestApp>()
+    private lateinit var chat: ChatViewModel
+    @Before fun setUp() { app.install("gemma4-e2b"); app.modelManager.select(app.modelManager.models.first { it.id == "gemma4-e2b" }); app.settings.update { it.copy(preload = false, actions = false) }; chat = ChatViewModel(app) }
+    @After fun tearDown() { app.filesDir.deleteRecursively() }
+    private fun until(what: String, condition: () -> Boolean) {
+        val limit = System.currentTimeMillis() + 15_000
+        while (!condition()) { shadowOf(Looper.getMainLooper()).idle(); if (System.currentTimeMillis() > limit) fail("$what : ${chat.state.value}"); Thread.sleep(5) }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+    private fun say(text: String) { assertTrue(chat.send(text, decided = true)); until(text) { !chat.state.value.busy } }
+
+    @Test fun theWindowFollowsTheModelTheChoiceAndTheMemory() {
+        val go = 1_000_000_000L
+        assertEquals(16_384, windowFor(DYNAMIC_MOST, 0, 11_500_000_000))
+        assertEquals(8192, windowFor(DYNAMIC_MOST, 0, 7_600_000_000))
+        assertEquals(4096, windowFor(DYNAMIC_MOST, 0, 4 * go))
+        assertEquals(32_000, windowFor(DYNAMIC_MOST, 32_768, 12 * go))
+        assertEquals(4096, windowFor(4096, 32_768, 12 * go))
+        assertEquals(4096, windowFor(0, 0, 16 * go))
+        assertEquals(8192, windowFor(DYNAMIC_MOST, 32_768, 12 * go, cap = 8192))
+        for (window in windowChoices.drop(1)) for (fast in listOf(true, false)) roomsFor(window, fast).let {
+            assertTrue("$window $it", it.reading / 3 + it.echo / 3 + it.summary / 3 + it.facts / 3 < window * 4 / 5)
+        }
+    }
+
+    @Test fun aMemoryFailureShrinksTheWindowBeforeDroppingTheGpu() {
+        fun crash(window: Int) = app.getSharedPreferences("minot_accelerator", 0).edit().putString("pending", "m:GPU").putInt("pending_window", window).commit()
+        crash(16_384)
+        AcceleratorStore(app).let { assertEquals(8192, it.cap("m")); assertTrue(it.blocked("m").isEmpty()) }
+        crash(4096)
+        assertEquals(setOf(Accelerator.GPU), AcceleratorStore(app).blocked("m"))
+        val store = AcceleratorStore(app)
+        store.uncap(); store.answering("m", 32_768)
+        assertFalse(AcceleratorStore(app).recover(starved = false)); assertEquals(0, store.cap("m"))
+        store.answering("m", 32_768)
+        assertTrue(AcceleratorStore(app).recover(starved = true)); assertEquals(16_384, store.cap("m"))
+        assertFalse(store.recover(starved = true))
+        store.answering("m", 32_768); store.answering(null)
+        assertFalse(store.recover(starved = true))
+    }
+
+    @Test fun aFailedFullPrecisionTrialKeepsTheGpu() {
+        app.getSharedPreferences("minot_accelerator", 0).edit().putString("pending", "m:GPU").putInt("pending_window", 16_384).putBoolean("pending_full", true).commit()
+        val store = AcceleratorStore(app)
+        assertEquals(Precision.LOOSE, store.precision("m")); assertEquals(0, store.cap("m")); assertTrue(store.blocked("m").isEmpty())
+        assertEquals(true, copied("740318, 295167, 861504.")); assertEquals(true, copied("740 318 / 295 167 / 861 504")); assertEquals(false, copied("740381, 295167, 861504")); assertNull(copied("Voici la réponse :"))
+        assertTrue(probePrompt().length / 4 > 2300 && roughTokens(probePrompt()) < SMALL_WINDOW + 400)
+        assertTrue(roomsFor(16_384, true, exact = false).reading < 6000)
+    }
+
+    @Test fun anOldDetailComesBackWhenItNoLongerFits() {
+        app.fake.answer = { listOf("Très bien. " + "Voici une explication assez longue sur ce sujet. ".repeat(40)) }
+        say("Le code du portail de Lucie est 4827, garde-le en tête")
+        repeat(9) { say("Raconte l’épisode numéro $it de la série") }
+        assertFalse(app.fake.requests.last().history.any { "4827" in it.text })
+        say("Quel est le code du portail de Lucie ?")
+        val asked = app.fake.requests.last()
+        assertTrue(asked.prompt.contains("4827") && asked.prompt.endsWith("Quel est le code du portail de Lucie ?"))
+        val used = roughTokens(asked.system) + roughTokens(asked.prompt) + asked.history.sumOf { roughTokens(it.text) } + asked.maxOutputTokens
+        assertTrue("$used", used <= 4096)
+        // Tout tient dans une grande fenêtre : aucun rappel, mais l’historique entier.
+        app.fake.window = 16_384
+        say("Quel est le code du portail de Lucie, déjà ?")
+        assertTrue(app.fake.requests.last().history.any { "4827" in it.text })
+    }
+
+    @Test fun anotherDiscussionIsOnlyReadWhenAsked() {
+        say("Pour Lisbonne, prévois un budget de 900 euros")
+        chat.open(null); say("Quel budget pour Lisbonne ?")
+        assertFalse(app.fake.requests.last().prompt.contains("900 euros"))
+        chat.open(null); say("Tu te souviens du budget pour Lisbonne ?")
+        assertTrue(app.fake.requests.last().prompt.contains("900 euros"))
+        assertTrue(chat.state.value.current.messages.first().notice!!.startsWith("Retrouvé dans"))
+        chat.open(null, private = true); say("Tu te souviens du budget pour Lisbonne ?")
+        assertFalse(app.fake.requests.last().prompt.contains("900 euros"))
+    }
+
+    @Test fun questionsAboutThePastAreRecognised() {
+        for (yes in listOf("On avait parlé de quoi pour Rome ?", "Tu m’avais conseillé un livre", "Souviens-toi de la recette", "La dernière fois, c’était quoi ?", "Dans une autre discussion j’ai donné mon adresse")) assertTrue(yes, asksPast(yes))
+        for (no in listOf("Parle-moi de Rome", "Que dit la loi ?", "Écris une fois la liste", "Conseille-moi un livre")) assertFalse(no, asksPast(no))
+    }
+
+    @Test fun aLongDocumentIsReadInParts() {
+        val text = (1..400).joinToString("\n") { "Ligne $it : le port de Marseille reçoit le navire numéro $it avec sa cargaison de blé." }
+        val uri = android.net.Uri.parse("content://exemple/long.txt")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { text.byteInputStream() }
+        chat.attach(uri); until("lecture") { chat.state.value.attached.isNotEmpty() && chat.state.value.reading == 0 }
+        say("Résume ce document")
+        assertTrue("${app.fake.digests.size}", app.fake.digests.size in 6..12)
+        assertTrue(app.fake.digests.first().contains("Ligne 1 :") && app.fake.digests.last().contains("Ligne 400"))
+        assertTrue(app.fake.requests.last().prompt.contains("Notes de la partie 1."))
+        assertTrue(chat.state.value.current.messages.first().notice!!.contains("lu en entier"))
+        val before = app.fake.digests.size
+        assertTrue(chat.send("Résume ce document", retry = true)); until("nouvel essai") { !chat.state.value.busy }
+        assertEquals(before, app.fake.digests.size)
+        assertTrue(wantsAll("Quels sont les points clés ?")); assertFalse(wantsAll("Quel navire porte le numéro 212 ?"))
+        assertNull(parts(Pages(listOf("court")), 5000, 12))
+    }
+
+    @Test fun aHugeMessageStillFits() {
+        say("Corrige ce texte. " + "Le mistral souffle sur la ville. ".repeat(1200) + "Fin du texte.")
+        val asked = app.fake.requests.last()
+        assertTrue(asked.prompt.startsWith("Corrige ce texte.") && asked.prompt.endsWith("Fin du texte."))
+        assertTrue(roughTokens(asked.system) + roughTokens(asked.prompt) + asked.maxOutputTokens <= 4096)
+        assertTrue(chat.state.value.current.messages.first().notice!!.contains("très long"))
+    }
+
+    @Test fun thoughtsAreKeptApart() {
+        app.fake.thinks = true
+        say("Bonjour"); assertEquals(0, app.fake.requests.last().thinking)
+        app.settings.update { it.copy(think = true) }
+        say("Combien de lapins ?")
+        val answer = chat.state.value.current.messages.last()
+        assertEquals("Je compte les pattes puis les têtes.", answer.thought)
+        assertFalse(answer.text.contains("pattes"))
+        assertEquals(answer.thought, threadFromJson(chat.state.value.current.toJson()).messages.last().thought)
+        say("Et de poules ?")
+        assertFalse(app.fake.requests.last().history.any { "pattes" in it.text })
+    }
+}

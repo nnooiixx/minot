@@ -1,9 +1,10 @@
-Minot 0.8.1 répare le Web et affiche la taille du contexte.
+Minot 0.9.0 agrandit énormément la mémoire de l’IA.
 
-- **Sites cités dans une phrase** — « Regarde exemple.com » ouvre directement le site. Avant, Minot envoyait l’adresse à un moteur de recherche.
-- **4G et 5G** — Sur certains réseaux mobiles, Minot refusait à tort l’adresse de nombreux sites. Il les ouvre maintenant, et essaie une autre adresse si la première ne répond pas.
-- **Sites qui demandent JavaScript** — Minot lit au moins le résumé fourni par le site.
-- **Messages plus clairs** — En cas d’échec, Minot dit pourquoi : site introuvable, lecture refusée ou réponse trop lente. Un bouton ouvre la page dans ton navigateur.
-- **Taille du contexte** — La fiche d’un modèle installé indique combien de texte l’IA garde en tête.
+- **Contexte jusqu’à 32 000 tokens** — Avant, Minot en utilisait 4 096 avec Gemma 4. La taille s’adapte à la mémoire du téléphone, ou se choisit dans la fiche du modèle : 4k, 8k, 16k ou 32k.
+- **Rien n’est vraiment oublié** — Quand une discussion ne tient plus, Minot la résume en gardant plus de détails et va rechercher les anciens échanges utiles à ta question.
+- **D’une discussion à l’autre** — « Tu te souviens du budget pour Lisbonne ? » retrouve la bonne discussion, sur ton téléphone. Les discussions privées restent à part.
+- **Longs documents lus en entier** — Pour un résumé, Minot lit le document partie par partie au lieu d’en prendre quelques extraits.
+- **Bouton Réfléchir** — L’IA raisonne avant de répondre, et tu peux relire son raisonnement. Plus lent, mais meilleur pour les calculs et la logique.
+- **Test des chiffres** — Certains GPU abîment les nombres dans les longs textes. Au premier chargement, Minot vérifie le tien et choisit le bon réglage. Ce premier chargement est donc plus long.
 
-**Limite connue** — DuckDuckGo bloque parfois les recherches automatiques. Minot passe alors à Wikipédia, qui ne connaît ni la météo ni l’actualité du jour. Une clé Brave Search, dans les réglages, évite ce blocage.
+**À savoir** — Une grande taille demande plus de mémoire et de temps de lecture. Si le téléphone n’y arrive pas, Minot réduit la taille tout seul. Ces grandes tailles n’ont pas encore été essayées sur un vrai téléphone.

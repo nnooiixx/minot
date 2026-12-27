@@ -35,11 +35,41 @@ class AcceleratorStore(context: Context) {
 
     init {
         preferences.getString(PENDING, null)?.let { crashed ->
+            // Une grande fenêtre est la première suspecte : on la réduit avant d’écarter le moteur.
+            val size = preferences.getInt(PENDING_WINDOW, 0)
             preferences.edit(commit = true) {
-                putStringSet(BLOCKED, blockedKeys() + crashed)
-                remove(PENDING)
+                if (preferences.getBoolean(PENDING_FULL, false)) putString(precisionKey(crashed.substringBeforeLast(':')), Precision.LOOSE.name)
+                else if (size > SMALL_WINDOW) putInt("window:" + crashed.substringBeforeLast(':'), (size / 2).coerceAtLeast(SMALL_WINDOW))
+                else putStringSet(BLOCKED, blockedKeys() + crashed)
+                remove(PENDING); remove(PENDING_WINDOW); remove(PENDING_FULL)
             }
         }
+    }
+
+    /** Plus grande fenêtre permise pour ce modèle après un échec, ou 0. */
+    fun cap(modelId: String): Int = preferences.getInt("window:$modelId", 0)
+    fun cap(modelId: String, tokens: Int) = preferences.edit { putInt("window:$modelId", tokens) }
+    fun uncap() = preferences.edit { preferences.all.keys.filter { it.startsWith("window:") }.forEach(::remove) }
+
+    // Refait à chaque version de Minot : une mise à jour du moteur peut corriger ou changer la précision.
+    private fun precisionKey(modelId: String) = "precision:${fr.minot.BuildConfig.VERSION_CODE}:$modelId"
+    /** Résultat du test de recopie sur GPU, ou null s’il n’a pas encore eu lieu. */
+    fun precision(modelId: String): Precision? = preferences.getString(precisionKey(modelId), null)?.let { name -> Precision.entries.firstOrNull { it.name == name } }
+    fun precision(modelId: String, value: Precision) = preferences.edit { putString(precisionKey(modelId), value.name) }
+
+    /** Marque posée pendant une réponse. Si Android arrête Minot faute de mémoire, [recover] réduit la fenêtre. */
+    fun answering(modelId: String?, window: Int = 0) = preferences.edit(commit = true) {
+        if (modelId == null || window <= SMALL_WINDOW) remove(ANSWERING) else putString(ANSWERING, "$window:$modelId")
+    }
+    /** [starved] : le dernier arrêt vient d’un manque de mémoire ou d’un plantage natif. Renvoie vrai si la fenêtre a été réduite. */
+    fun recover(starved: Boolean): Boolean {
+        val mark = preferences.getString(ANSWERING, null) ?: return false
+        val size = mark.substringBefore(':').toIntOrNull() ?: 0
+        preferences.edit(commit = true) {
+            remove(ANSWERING)
+            if (starved && size > SMALL_WINDOW) putInt("window:" + mark.substringAfter(':'), (size / 2).coerceAtLeast(SMALL_WINDOW))
+        }
+        return starved && size > SMALL_WINDOW
     }
 
     var preferred: Accelerator?
@@ -60,13 +90,13 @@ class AcceleratorStore(context: Context) {
 
     fun unblockAll() = preferences.edit { remove(BLOCKED) }
 
-    fun <T> guarded(modelId: String, accelerator: Accelerator, action: () -> T): T {
-        if (accelerator == Accelerator.CPU) return action()
-        preferences.edit(commit = true) { putString(PENDING, "$modelId:${accelerator.name}") }
+    fun <T> guarded(modelId: String, accelerator: Accelerator, window: Int = 0, full: Boolean = false, action: () -> T): T {
+        if (accelerator == Accelerator.CPU && window <= SMALL_WINDOW) return action()
+        preferences.edit(commit = true) { putString(PENDING, "$modelId:${accelerator.name}"); putInt(PENDING_WINDOW, window); putBoolean(PENDING_FULL, full) }
         try {
             return action()
         } finally {
-            preferences.edit(commit = true) { remove(PENDING) }
+            preferences.edit(commit = true) { remove(PENDING); remove(PENDING_WINDOW); remove(PENDING_FULL) }
         }
     }
 
@@ -74,6 +104,9 @@ class AcceleratorStore(context: Context) {
 
     private companion object {
         const val PENDING = "pending"
+        const val PENDING_WINDOW = "pending_window"
+        const val PENDING_FULL = "pending_full"
+        const val ANSWERING = "answering"
         const val BLOCKED = "blocked"
         const val PREFERRED = "preferred"
     }

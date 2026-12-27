@@ -17,6 +17,8 @@ data class ChatMessage(
     val files: List<Attachment> = emptyList(),
     /** Ce que Minot a retenu ou oublié à la demande de ce message. */
     val memo: String? = null,
+    /** Raisonnement écrit avant la réponse, s’il a été demandé. */
+    val thought: String? = null,
 )
 
 data class ThreadData(
@@ -35,7 +37,7 @@ internal fun ThreadData.toJson(): String = JSONObject()
     .put("messages", JSONArray().apply {
         messages.forEach { m ->
             put(JSONObject().put("id", m.id).put("text", m.text).put("user", m.fromUser).put("web", m.web)
-                .put("notice", m.notice).put("memo", m.memo)
+                .put("notice", m.notice).put("memo", m.memo).put("thought", m.thought)
                 .put("sources", JSONArray().apply { m.sources.forEach { s ->
                     put(JSONObject().put("title", s.title).put("url", s.url).put("excerpt", s.excerpt).put("date", s.date).put("icon", s.icon))
                 } })
@@ -59,7 +61,7 @@ internal fun threadFromJson(raw: String): ThreadData {
                 m.optJSONArray("files").objects().mapNotNull { f ->
                     Kind.entries.firstOrNull { it.name == f.optString("kind") }?.let { Attachment(it, f.getString("key"), f.getString("name"), f.optInt("pages"), f.optString("text")) }
                 },
-                m.textOrNull("memo"))
+                m.textOrNull("memo"), m.textOrNull("thought"))
         },
     )
 }

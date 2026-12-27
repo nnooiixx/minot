@@ -19,8 +19,12 @@ class FakeEngine : ChatEngine {
     var answer: (ChatRequest) -> List<String> = { listOf("Réponse ", "numéro ${requests.size}.") }
     var failure: Exception? = null
     var gate: CompletableDeferred<Unit>? = null
-    override fun contextTokens(model: AiModel) = 4096
-    override fun maxTokens(model: AiModel) = 32768
+    var window = 4096
+    var thinks = false
+    val digests = mutableListOf<String>()
+    override fun contextTokens(model: AiModel) = window
+    override fun maxTokens(model: AiModel) = 32_000
+    override fun thinks(model: AiModel) = thinks
     override fun seesImages(model: AiModel) = vision
     override fun candidates(model: AiModel) = listOf(Accelerator.GPU, Accelerator.CPU)
     override suspend fun load(model: AiModel, vision: Boolean) { status.value = EngineStatus(model.id, Accelerator.GPU) }
@@ -28,9 +32,12 @@ class FakeEngine : ChatEngine {
         load(model)
         requests += request
         failure?.let { throw it }
+        if (request.thinking > 0) request.onThought("Je compte les pattes puis les têtes.")
         answer(request).forEachIndexed { index, text -> emit(text); if (index == 0) gate?.await() }
     }
-    override suspend fun once(system: String, prompt: String, maxOutputTokens: Int): String { summaries += prompt; return "Résumé : la discussion portait sur Marseille." }
+    override suspend fun once(system: String, prompt: String, maxOutputTokens: Int): String {
+        if (system == fr.minot.docs.PART_SYSTEM) { digests += prompt; return "Notes de la partie ${digests.size}." }
+        summaries += prompt; return "Résumé : la discussion portait sur Marseille." }
     override fun cancel() {}
     override suspend fun release() { status.value = EngineStatus() }
     override suspend fun bench(model: AiModel, accelerator: Accelerator) = if (accelerator == Accelerator.GPU) BenchResult(accelerator, 1293.0, 22.1, .8, 1.2) else BenchResult(accelerator, 195.0, 17.7, 5.3, 2.0)

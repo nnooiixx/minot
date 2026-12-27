@@ -19,11 +19,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.minot.ui.theme.Ember
 import fr.minot.web.*
+
+@Composable
+internal fun ThinkSwitch(on:Boolean, enabled:Boolean, change:(Boolean)->Unit) = Box(Modifier.heightIn(min=48.dp).padding(start=6.dp).clip(CircleShape)
+    .semantics { contentDescription="Réfléchir avant de répondre" }.toggleable(value=on,enabled=enabled,role=Role.Switch,onValueChange=change),contentAlignment=Alignment.Center) {
+    val ink=if(on) Color(0xFF251408) else colors.onSurface
+    Row(Modifier.background(if(on) Ember else Color.Transparent,CircleShape).border(1.dp,if(on) Ember else colors.outlineVariant,CircleShape).padding(vertical=8.dp,horizontal=11.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) { Mark(Glyph.BRAIN,ink,17.dp); Text("Réfléchir",style=fonts.titleSmall,color=ink,maxLines=1) }
+}
+
+/** Le raisonnement reste replié : il aide à vérifier, pas à lire la réponse. */
+@Composable
+internal fun Thought(text:String) {
+    var open by androidx.compose.runtime.remember(text) { androidx.compose.runtime.mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.heightIn(min=48.dp).clip(CircleShape).clickable { open=!open },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+            Mark(Glyph.BRAIN,colors.secondary,15.dp)
+            Text(if(open) "Masquer la réflexion" else "Voir la réflexion",style=fonts.bodySmall,color=colors.secondary)
+        }
+        if(open) Text(text,Modifier.padding(bottom=10.dp),style=fonts.bodySmall,color=colors.onSurfaceVariant)
+    }
+}
 
 @Composable
 internal fun WebSwitch(on:Boolean, enabled:Boolean, change:(Boolean)->Unit) {

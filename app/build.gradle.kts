@@ -15,8 +15,8 @@ android {
         applicationId = "fr.minot"
         minSdk = 24
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.8.1"
+        versionCode = 11
+        versionName = "0.9.0"
         // Les bêtas s’installent à côté de la version stable (.github/workflows/beta.yml).
         providers.gradleProperty("minot.suffix").orNull?.takeIf { it.isNotBlank() }?.let { applicationIdSuffix = it }
         manifestPlaceholders["label"] = providers.gradleProperty("minot.label").orNull?.takeIf { it.isNotBlank() } ?: "@string/app_name"

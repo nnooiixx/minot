@@ -16,8 +16,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import fr.minot.ai.AiModel
-import fr.minot.ai.ModelRole
+import fr.minot.ai.*
 import androidx.compose.ui.platform.LocalContext
 import fr.minot.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +149,19 @@ private fun count(value:Int)=String.format(java.util.Locale.FRANCE,"%,d",value).
 /** Un token vaut environ deux tiers de mot en français. */
 internal fun contextSize(tokens:Int)=count(tokens)+" tokens, environ "+count(tokens*2/3/100*100)+" mots"
 
+@Composable
+internal fun WindowChoice(choice:Int,most:Int,enabled:Boolean,choose:(Int)->Unit) {
+    val all=windowChoices.filter { it<=most || it-most<1000 }
+    Choices(all.map { if(it==0) "Auto" else "${it/1024}k" },all.indexOf(choice).coerceAtLeast(0)) { if(enabled) choose(all[it]) }
+}
+internal fun windowAdvice(choice:Int,current:Int,cap:Int,accelerator:Accelerator?=null,precision:Precision?=null):String {
+    val memory=String.format(java.util.Locale.FRANCE,"%.1f",windowMegabytes(current,accelerator,precision)/1000f)
+    return (if(cap in 1..current) "Taille réduite après un manque de mémoire. Choisis à nouveau une taille pour réessayer. " else "")+
+        "Environ $memory Go de mémoire en plus du modèle. "+
+        (if(choice>16_384) "Plus c’est grand, plus Minot lit longtemps et plus le téléphone peut chauffer. S’il manque de mémoire, Minot réduira la taille tout seul."
+         else if(choice==0) "Auto s’adapte à la mémoire de ton téléphone." else "La nouvelle taille s’applique au prochain message.")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Unit,
@@ -180,12 +192,30 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
             Info("Mémoire conseillée",formatBytes(m.recommendedRamBytes))
             if(m.role==ModelRole.CONVERSATION) {
                 val app=LocalContext.current.applicationContext as fr.minot.MinotApplication
-                val size by produceState<Pair<Int,Int>?>(null,m.id,item.downloaded) {
+                val options by app.settings.options.collectAsStateWithLifecycle()
+                val status by app.engine.status.collectAsStateWithLifecycle()
+                val size by produceState<Pair<Int,Int>?>(null,m.id,item.downloaded,options.window) {
                     value=if(item.downloaded) withContext(Dispatchers.IO) { app.engine.contextTokens(m) to app.engine.maxTokens(m) } else null
                 }
                 Info("Contexte",size?.let { contextSize(it.first) } ?: if(item.downloaded) "Lecture…" else "Affiché après le téléchargement")
                 size?.takeIf { it.second>it.first }?.let { Info("Maximum du modèle",count(it.second)+" tokens") }
-                if(size!=null) Text("Le contexte, c’est ce que l’IA garde en tête : tes messages, ses réponses, les documents et les pages web. Au-delà, Minot résume le début.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                if(size!=null) Text("Le contexte, c’est ce que l’IA garde en tête : tes messages, ses réponses, les documents et les pages web. Au-delà, Minot résume le début et va rechercher les anciens échanges utiles.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                if(status.modelId==m.id && status.used>0) {
+                    Info("Dernière réponse",count(status.used)+" tokens sur "+count(status.window))
+                    Meter(status.used*100/status.window.coerceAtLeast(1))
+                }
+                app.engine.precision(m)?.let { precision ->
+                    Info("Chiffres sur GPU",when(precision) { Precision.HALF -> "Vérifiés"; Precision.FULL -> "Vérifiés, calcul 32 bits"; Precision.LOOSE -> "Peu fiables" })
+                    if(precision==Precision.LOOSE) Text("Le GPU de ce téléphone peut abîmer les nombres quand la discussion est longue. Pour des chiffres exacts, choisis CPU dans Réglages, Performances : c’est plus lent.",style=fonts.bodySmall,color=colors.error)
+                }
+                size?.takeIf { m.soc==null && it.second>SMALL_WINDOW }?.let { (current,most) ->
+                    Caption("Taille du contexte")
+                    WindowChoice(options.window,most,!busy) { choice ->
+                        app.accelerators.uncap()
+                        app.settings.update { it.copy(window=choice) }
+                    }
+                    Text(windowAdvice(options.window,current,app.accelerators.cap(m.id),status.accelerator,app.engine.precision(m)),style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                }
             }
             Info("Format",m.format)
             Info("Source",m.repoId.ifBlank {m.source})

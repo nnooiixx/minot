@@ -57,6 +57,18 @@ class Finder(private val meaning: Meaning, private val history: History, private
         }.sortedByDescending { it.first }.take(8).map { it.second }
     }
 
+    /** Échanges proches de la question, dans cette discussion ou dans les autres. Fonctionne sans le modèle de sens, avec les mots seuls. */
+    internal suspend fun recollect(threads: List<ThreadData>, query: String, room: Int): List<Echo> = withContext(Dispatchers.IO) {
+        val terms = echoTerms(query)
+        val asked = if (query.trim().length < 8) null else meaning.question(query)
+        if (terms.isEmpty() && asked == null) return@withContext emptyList()
+        val senses = if (asked == null) emptyMap() else threads.filter { !it.private }.associate { t ->
+            val lines = t.lines()
+            t.id to lines.map { it.first }.zip(meaning.known("t-${t.id}", lines.map { it.second }).map { v -> v?.let { closeness(asked, it) } }).toMap()
+        }
+        echoes(threads, terms, room) { thread, message -> senses[thread.id]?.get(message.id)?.takeIf { it >= NEAR_MESSAGE } }
+    }
+
     /** Proximité de chaque passage d’un document joint. L’analyse est limitée à quelques secondes, puis se termine en arrière-plan. */
     internal suspend fun senses(key: String, pages: Pages, query: String): List<Float?>? = withContext(Dispatchers.IO) {
         val asked = meaning.question(query) ?: return@withContext null
