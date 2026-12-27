@@ -1,9 +1,10 @@
-Première version stable de Minot pour Android 7 et versions ultérieures, en ARM64 et x86_64.
+Minot devient plus rapide, parle, se souvient et comprend les images. Pour Android 7 et versions ultérieures, en ARM64 et x86_64.
 
-**Installation** — Télécharge **minot-app.apk**, ouvre le fichier, puis choisis un modèle dans **Modèles → Chat**. Cette installation est distincte de Minot 0.4 Test et Minot 0.5 Test. Les modèles et les conversations de ces versions ne sont pas transférés.
+- **Vitesse** — Accélération GPU avec retour automatique au CPU. Modèles NPU pour Snapdragon 8 Elite et 8 Elite Gen 5. Moteurs gardés en mémoire, préparation anticipée et adaptation à la température et à la batterie. Mesure ton téléphone dans **Réglages → Performances**.
+- **Conversation vocale** — Mains libres : Minot détecte tes silences, répond à voix haute pendant qu’il rédige et s’arrête quand tu l’interromps. Choisis parmi les voix françaises de ton téléphone.
+- **Mémoire** — Discussions conservées et chiffrées sur le téléphone, recherche, résumés automatiques et préférences. Le mode privé ne garde rien.
+- **Web** — Minot propose une recherche quand elle paraît utile. Plusieurs moteurs se relaient, les PDF sont lus, et les sources affichent leur icône et leur date quand elles sont disponibles.
+- **Photos et documents** — Appareil photo, images, captures, PDF, Word et texte, avec lecture du texte sur le téléphone. Les modèles marqués « Voit les images » comprennent aussi leur contenu.
+- **Interface** — Mascotte expressive, noir AMOLED, vibrations discrètes, tableaux, blocs de code, widget et raccourcis.
 
-- Nouvelle interface en pixel art avec thèmes clair et sombre, discussions locales et dictée facultative. Le carnet de notes a été retiré.
-- Le bouton **Web** s’active pour un message. Donne jusqu’à trois liens HTTPS publics ou une recherche courte. Avec des liens, Minot lit les pages directement. Sinon, seul le message en cours est envoyé à DuckDuckGo. Touche les sources pour vérifier les extraits.
-- Les prochaines versions stables seront détectées au lancement et tant que l’application reste active. L’installation nécessite ton accord et la confirmation d’Android.
-
-**Limites connues** — La recherche dépend de la disponibilité de DuckDuckGo. Elle n’a renvoyé aucun résultat sur le serveur de test. Utilise alors Chrome → Partager → Minot pour lire une page. Les sites nécessitant JavaScript ou une connexion peuvent être inaccessibles. Les réponses et citations du modèle local peuvent contenir des erreurs.
+**Limites connues** — La vitesse dépend du téléphone et du modèle. DuckDuckGo peut refuser des recherches : Minot essaie alors ses autres versions puis Wikipédia. Une clé Brave Search personnelle est facultative. Les réponses d’un modèle local peuvent contenir des erreurs, même avec des sources.

@@ -1,25 +1,35 @@
 # Architecture de Minot
 
-## Interface
+`MinotApplication` porte ce qui vit aussi longtemps que l’application : moteurs, historique, mémoire et lecteur Web. Les écrans passent par les ViewModel. Les tests remplacent uniquement le modèle, le réseau et le matériel.
 
-`MainActivity` accueille une interface Jetpack Compose. `MinotApp` gère les destinations, le tiroir de navigation et les préférences d’apparence. Le premier lancement présente le modèle de départ. Le chat devient ensuite la destination par défaut. Les dessins de `Pixels.kt` sont composés sur une grille alignée sur les pixels physiques. Les préférences permettent de suivre le thème système ou de choisir un thème fixe et de limiter les animations.
+## Conversation (`ai/`)
 
-## Conversation
+- `LiteRtEngine` charge un seul modèle à la fois, sur un exécuteur dédié. La conversation native reste ouverte entre deux messages : seul le nouveau texte est lu. Elle est reconstruite après une interruption, un nouvel essai ou un changement de discussion. Le modèle est déchargé après dix minutes d’inactivité ou à la demande d’Android.
+- `Accelerator` choisit GPU puis CPU. Un paquet NPU n’est exécuté que sur la puce indiquée dans son nom. Une marque écrite avant chaque démarrage GPU ou NPU permet d’écarter le moteur si un pilote a arrêté le processus.
+- `DeviceCare` réduit les fils d’exécution et la longueur des réponses selon la température, la batterie et l’économie d’énergie. Au-delà du seuil critique, Minot fait une pause.
+- `WhisperEngine` garde Whisper chargé pendant cinq minutes. Le son reste en mémoire et n’est jamais écrit sur le disque.
 
-`ChatViewModel` protège le moteur LiteRT-LM par une exclusion mutuelle. Un seul modèle de conversation est chargé à la fois sur un exécuteur dédié. L’application reconstitue jusqu’à quatre paires de messages récentes et borne la longueur de chaque extrait. Les réponses sont reçues en flux et regroupées avant affichage. Le tiroir conserve en mémoire la discussion active et jusqu’à 24 autres discussions pendant la session. Les brouillons et les messages ne sont pas écrits dans une base de données.
+## Conversation vocale (`voice/`)
 
-## Dictée
+`Ear` lit le micro et `Listener` sépare la voix du bruit ambiant. Les phrases terminées partent vers `Speaker` dès leur génération. Pendant que Minot parle, une voix franche et prolongée l’interrompt. L’annulation d’écho dépend du téléphone. L’amplitude du son synthétisé anime la bouche de la mascotte. La synthèse vocale est celle installée sur Android, limitée aux voix françaises hors ligne quand elles existent.
 
-`VoiceViewModel` gère les phases de capture et de transcription. Le micro ne démarre qu’après une action explicite et l’autorisation d’Android. La sortie WAV mono à 16 kHz est temporaire. Après arrêt, le modèle Whisper choisi est vérifié puis appelé via JNI. L’utilisateur peut corriger le texte avant l’envoi.
+## Mémoire (`memory/`)
 
-## Téléchargements
+- `Vault` chiffre chaque fichier avec AES-256-GCM. La clé est protégée par Android Keystore et exclue des sauvegardes.
+- Une discussion privée reste en mémoire vive, ignore et n’enrichit pas les préférences, ne lance aucune recherche automatique, et bloque les captures d’écran.
+- Les préférences viennent uniquement de phrases explicites, comme « Retiens que… » ou « Appelle-moi… », ou de la page **Mémoire**. Chaque ajout peut être annulé.
+- Quand une discussion devient trop longue pour le modèle, sa partie ancienne est résumée localement.
 
-`ModelManager` conserve les sélections et les fichiers privés. `ModelCatalogRepository` synchronise les métadonnées Hugging Face. `ModelDownloader` gère les téléchargements partiels et vérifie leur taille et leur empreinte. Les mises à jour Android sont traitées séparément par `AppUpdateViewModel`. La vérification réseau des métadonnées est indépendante des messages.
+## Images et documents (`docs/`)
 
-## Consultation facultative du Web
+Les photos sont réduites et réencodées sans métadonnées. Le texte est lu par ML Kit sur le téléphone. Un modèle capable de voir reçoit aussi l’image. Pour les PDF, Word et fichiers texte, les passages les plus proches de la question sont transmis avec leur page. Les pages PDF numérisées passent par la reconnaissance de texte.
 
-Le bouton Web vaut pour un seul envoi. Un partage Android de type texte ajoute un lien au brouillon sans lancer de connexion. Le modèle ne dispose d’aucun outil réseau. Seule la demande de l’utilisateur déclenche le lecteur, indépendamment de la génération.
+## Web (`web/`)
 
-Pour une recherche, le lecteur extrait uniquement des destinations de la [version HTML de DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/features/non-javascript). Il ignore les annonces identifiées et tente de lire jusqu’à trois domaines. Un lien HTTPS valide court-circuite la recherche. OkHttp vérifie le protocole, le port, les adresses DNS publiques et les redirections. Le délai global est de 22 secondes. Le lecteur n’envoie ni cookies ni historique. Les pages sont analysées avec [jsoup](https://jsoup.org/) sur les premiers 1,5 Mo de texte décompressé, sans exécuter JavaScript.
+Une détection locale repère les questions qui semblent demander une information récente. Selon le réglage, Minot demande l’accord, cherche automatiquement ou reste hors ligne. Seuls les termes de recherche partent vers les moteurs, dans cet ordre : Brave si une clé est fournie, DuckDuckGo HTML, DuckDuckGo Lite, puis Wikipédia. Un moteur qui refuse est laissé au repos dix minutes. Minot n’essaie pas de contourner une vérification humaine.
 
-Les extraits sont des données non fiables. Les liens proposés dans la carte de sources proviennent du lecteur. Le texte généré reste à vérifier. Les extraits sont limités à 2 400 caractères au total pour le modèle avec au plus une paire de messages de contexte. Une nouvelle génération réutilise les extraits en mémoire. Sans page lisible, Minot signale le problème et laisse l’utilisateur reprendre sa demande.
+OkHttp vérifie le protocole, le port, les adresses DNS publiques et chaque redirection. Le lecteur n’envoie ni cookies ni historique et n’exécute pas JavaScript. Les icônes viennent directement des sites lus. Les pages et documents sont signalés au modèle comme des données non fiables. Les sources affichées proviennent du lecteur, jamais du texte généré.
+
+## Entrées Android
+
+Le widget et les raccourcis passent par un alias non exporté : une autre application ne peut pas ouvrir le micro. Les partages acceptent un lien, des images, un PDF, un document Word ou du texte, et attendent toujours un appui sur **Envoyer**.

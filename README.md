@@ -1,6 +1,6 @@
-# Minot 0.5 • Assistant Android local
+# Minot 0.6 • Assistant Android local
 
-Minot permet de discuter par écrit ou de dicter un message sur Android. Après installation des modèles, l’inférence et la transcription s’exécutent sur le téléphone. La première ouverture propose Qwen3 0.6B. Le bouton **Passer** permet d’explorer l’application sans télécharger de modèle.
+Minot discute par écrit ou à voix haute, comprend des photos et des documents, et se souvient de ce que tu lui demandes. Les modèles s’exécutent sur le téléphone. Internet sert au téléchargement des modèles, aux mises à jour et aux recherches que tu autorises.
 
 ## Installer sur Android
 
@@ -8,19 +8,18 @@ Télécharge l’APK de la [dernière version stable disponible sur GitHub](http
 
 ## Découvrir l’application
 
-1. Dans **Modèles → Chat**, ouvre la fiche d’un modèle et télécharge-le. Si tu as choisi une autre fiche que le modèle actif, touche **Discuter avec ce modèle** après le téléchargement.
-2. Saisis une demande ou sélectionne un raccourci. Le moteur se charge au premier envoi. La réponse apparaît progressivement et tu peux l’arrêter.
-3. Pour dicter, installe au préalable un modèle dans **Modèles → Dictée**. Le micro enregistre jusqu’à 90 secondes. Valide pour transcrire, puis relis et envoie le texte. Le fichier WAV temporaire est supprimé à la fin de la dictée.
-4. Le menu donne accès aux discussions de la session, aux téléchargements, aux thèmes et à la vérification des mises à jour.
+1. **Choisir un modèle** — Ouvre **Modèles → Chat**. L’onglet **Vision** regroupe les modèles qui voient les images. Pour la voix, installe aussi un modèle dans **Dictée**.
+2. **Parler** — Le bouton orange lance une conversation mains libres. Parle, fais une pause, et Minot répond. Parle ou touche la mascotte pour l’interrompre. Le petit micro sert à dicter un message à relire.
+3. **Joindre** — Le bouton **+** ouvre l’appareil photo, les images et les documents. Le partage Android fonctionne aussi.
+4. **Retenir** — Écris « Retiens que je suis végétarien ». Tout se consulte et s’efface dans **Mémoire**. Une **discussion privée** disparaît dès que tu la quittes.
+5. **Accélérer** — **Réglages → Performances → Lancer le test** compare les moteurs sur ton téléphone et retient le plus rapide.
 
-Le carnet de notes a été retiré. Aucun ancien fichier utilisateur n’est supprimé par une migration. L’APK de test possède un identifiant distinct et ne lit donc pas les données des installations précédentes. Les échanges ne sont pas sauvegardés entre deux processus Android. Copie les messages à conserver avant de quitter.
+## Consulter le Web
 
-## Consulter le Web sans clé API
-
-- Active **Web** pour un seul envoi. Saisis une recherche courte (280 caractères maximum) ou donne un à trois liens HTTPS publics. L’indication au-dessus du brouillon montre où partira la requête.
-- Avec des liens, Minot les ouvre directement. Avec une recherche, seul le message en cours est envoyé à la page HTML de DuckDuckGo. Minot tente ensuite de lire trois résultats au maximum. Évite les données privées et les liens confidentiels. Les sites contactés voient l’adresse IP du téléphone ou du réseau.
-- Touche une source pour vérifier l’extrait et ouvrir la page. Les sources restent accessibles sans modèle installé. Un modèle de chat est nécessaire pour rédiger une réponse et peut se tromper sur les faits et les références.
-- Les pages demandant une connexion, du JavaScript ou une vérification humaine peuvent être illisibles. Si la recherche est bloquée, choisis **Chercher dans le navigateur** puis **Partager → Minot** sur la page qui t’intéresse. Relis le brouillon et appuie sur **Envoyer**.
+- Quand une question semble demander une information récente, Minot propose une recherche. Dans **Réglages**, choisis **Jamais**, **Demander** ou **Automatique**. Le bouton **Web** force une recherche pour un message.
+- Seuls les mots de recherche sont envoyés, puis Minot ouvre les pages trouvées. Les sites contactés voient ton adresse IP. Tu peux aussi donner un à trois liens HTTPS publics, y compris vers des PDF.
+- Les moteurs se relaient si l’un refuse. Une clé [Brave Search](https://brave.com/search/api/) personnelle est facultative. Si tout échoue, cherche dans le navigateur puis choisis **Partager → Minot**.
+- Touche une source ou une citation pour vérifier l’extrait. Un modèle peut se tromper, même avec des sources.
 
 ## Développement
 
@@ -31,7 +30,7 @@ Le projet demande JDK 17, Android SDK 37.2, Build Tools 36.0.0, NDK 28.2.1367635
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Android 7.0 minimum, bibliothèques natives ARM64 et x86_64. Le mode Debug est dédié aux essais. Une distribution stable nécessite une clé de signature gérée par le propriétaire du projet.
+Android 7.0 minimum, bibliothèques natives ARM64 et x86_64. Le mode Debug est dédié aux essais. Une distribution stable nécessite une clé de signature gérée par le propriétaire du projet. Les tests parcourent l’application avec un modèle simulé et écrivent des captures dans `app/build/screens`. Le GPU, le NPU, le micro, la caméra et les voix se vérifient sur un téléphone.
 
 ## Documentation
 

@@ -33,13 +33,13 @@ Si plusieurs APK sont présents sans asset nommé `minot-app.apk`, Minot n’en 
 - Un `FileProvider` limité au sous-dossier `updates/` transmet l’APK au système.
 - **Android affiche sa propre confirmation avant l’installation. Minot ne peut pas installer silencieusement.**
 
-L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. La version de test 0.5 utilise son propre identifiant Android et s’installe à côté de la version stable et du test 0.4. Elle ne partage ni les données ni les modèles de ces installations.
+L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. Les versions de test utilisent leur propre identifiant Android et s’installent à côté de la version stable. Elle ne partage ni les données ni les modèles de ces installations.
 
 ## Limites et confidentialité
 
 - L’API publique GitHub est appelée sans jeton et peut appliquer des limites de débit. Les erreurs automatiques restent discrètes ; une vérification manuelle affiche le problème.
 - Seules des requêtes HTTPS vers GitHub et le téléchargement choisi sont effectués. Aucun jeton ni contenu de discussion n’est envoyé.
-- Le `FileProvider` n’expose que les APK du dossier de mise à jour. Les modèles et fichiers de dictée restent privés.
+- Le `FileProvider` n’expose que les APK du dossier de mise à jour. Les modèles et les discussions restent privés.
 - Les versions de test marquées comme préversions sur GitHub sont exclues du canal stable. La première installation du canal stable se fait depuis [GitHub Releases](https://github.com/nnooiixx/minot/releases).
 
 ## Sources

@@ -90,6 +90,17 @@ class ConversationTest {
         assertTrue(app.fake.requests.last().prompt.contains("Compare les sources"))
     }
 
+    @Test fun aSpokenYesAllowsTheSearch() {
+        assertTrue(chat.send("Quelle est la météo à Marseille ?", oral = true))
+        assertTrue(chat.state.value.ask!!.oral)
+        // Répondre à voix haute interrompt d’abord Minot : la question doit rester posée.
+        runBlocking { chat.stopAndWait() }
+        assertEquals(true, fr.minot.voice.consent("Oui, vas-y."))
+        chat.answerAsk(true); until("réponse orale") { !chat.state.value.busy }
+        assertTrue(app.fake.requests.last().prompt.contains("mistral"))
+        assertTrue(chat.oralTurn != 0L)
+    }
+
     @Test fun privateThreadsLeaveNothing() {
         app.facts.add("Je suis végétarien")
         chat.open(null, private = true)
