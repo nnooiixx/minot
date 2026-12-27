@@ -114,6 +114,7 @@ class ScreensTest {
     }
     @Test fun comfortSettings() {
         app.install("gemma4-e2b")
+        app.settings.update { it.copy(betas = false) }
         rule.setContent { MinotApp() }
         rule.onNodeWithText("Gemma 4 E2B").performClick()
         rule.onNodeWithText("Choix automatique").performClick(); shot("modeles-auto")

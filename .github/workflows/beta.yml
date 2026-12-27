@@ -4,7 +4,8 @@ name: Minot • Publier une bêta à chaque version
 on:
   push:
     branches: [minot-web-050, claude/fervent-gates-chbyto]
-    paths: ["distribution/version.txt", ".github/workflows/beta.yml"]
+    # Les sources comptent aussi : si une publication échoue, le correctif la relance. Une version déjà publiée s’arrête aussitôt.
+    paths: ["distribution/version.txt", "app/**", ".github/workflows/beta.yml"]
   workflow_dispatch:
 
 permissions:

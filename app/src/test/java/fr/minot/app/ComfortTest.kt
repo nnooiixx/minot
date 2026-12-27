@@ -46,7 +46,8 @@ class ComfortTest {
     }
 
     @Test fun betasAreOfferedOnlyOnRequest() {
-        assertFalse(app.settings.options.value.betas)
+        // Actif d’office dans une bêta, inactif dans la version stable.
+        assertEquals(fr.minot.BuildConfig.APPLICATION_ID.contains(".test"), app.settings.options.value.betas)
         fun release(tag: String, beta: Boolean, draft: Boolean = false, apk: Boolean = true) = """{"tag_name":"$tag","draft":$draft,"prerelease":$beta,"assets":[${if (apk) """{"name":"$tag.apk","size":5,"browser_download_url":"https://github.com/x","digest":"sha256:${"a".repeat(64)}"}""" else ""}]}"""
         val source = fr.minot.update.AppUpdateRepository()
         fun newest(vararg all: String) = source.newest(org.json.JSONArray("[${all.joinToString()}]"))
