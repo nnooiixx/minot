@@ -79,7 +79,7 @@ private val stop = setOf("les", "des", "une", "est", "que", "qui", "quoi", "dans
     "quels", "quelles", "comment", "pourquoi", "document", "fichier", "texte", "page", "dis", "moi", "fais", "donne", "resume", "resumer", "explique", "the", "and", "this", "what")
 internal fun keywords(text: String) = Regex("[a-z0-9]{3,}").findAll(text.fold()).map { it.value }.filterNot { it in stop }.distinct().take(20).toList()
 
-private fun chunks(pages: Pages, size: Int = 600): List<Passage> = pages.pages.flatMapIndexed { index, page ->
+internal fun chunks(pages: Pages, size: Int = 600): List<Passage> = pages.pages.flatMapIndexed { index, page ->
     val out = mutableListOf<Passage>()
     val current = StringBuilder()
     page.split('\n').map { it.replace(Regex("[ \\t]+"), " ").trim() }.filter { it.isNotEmpty() }.flatMap { it.chunked(size) }.forEach { line ->
@@ -93,17 +93,25 @@ private fun chunks(pages: Pages, size: Int = 600): List<Passage> = pages.pages.f
 
 internal data class Selection(val passages: List<Passage>, val whole: Boolean, val matched: Boolean)
 
+/** Mots rares d’abord, sens ensuite. 0 veut dire sans rapport avec la question. */
+internal fun scores(texts: List<String>, terms: List<String>, near: List<Float?>? = null): List<Double> {
+    val folded = texts.map { it.fold() }
+    val rarity = terms.associateWith { term -> val n = folded.count { term in it }; if (n == 0) 0.0 else Math.log(1.0 + texts.size.toDouble() / n) }
+    val total = rarity.values.sum().coerceAtLeast(1e-9)
+    return folded.mapIndexed { i, text ->
+        val sense = near?.get(i)?.let { if (it >= fr.minot.search.NEAR_PASSAGE) (it - .62) / .14 else 0.0 } ?: 0.0
+        terms.sumOf { if (it in text) rarity.getValue(it) else 0.0 } / total + sense
+    }
+}
+
 /**
  * Un petit modèle ne lit pas un long document en entier. On garde les passages qui répondent à la question,
  * ou un échantillon réparti du début à la fin pour une demande générale comme un résumé.
  */
-internal fun select(pages: Pages, question: String, room: Int): Selection {
+internal fun select(pages: Pages, question: String, room: Int, near: List<Float?>? = null): Selection {
     val all = chunks(pages)
     if (all.sumOf { it.text.length } <= room) return Selection(all, true, true)
-    val terms = keywords(question)
-    val folded = all.map { it.text.fold() }
-    val rarity = terms.associateWith { term -> val n = folded.count { term in it }; if (n == 0) 0.0 else Math.log(1.0 + all.size.toDouble() / n) }
-    val scores = folded.map { text -> terms.sumOf { if (it in text) rarity.getValue(it) else 0.0 } }
+    val scores = scores(all.map { it.text }, keywords(question), near)
     val count = (room / 600).coerceAtLeast(1)
     val matched = scores.any { it > 0 }
     val picked = if (matched) scores.withIndex().filter { it.value > 0 }.sortedByDescending { it.value }.take(count).map { it.index }
@@ -113,8 +121,8 @@ internal fun select(pages: Pages, question: String, room: Int): Selection {
     return Selection(kept.distinct().sorted().map { all[it] }, false, matched)
 }
 
-internal fun documentPrompt(name: String, pages: Pages, question: String, room: Int): String {
-    val chosen = select(pages, question, room)
+internal fun documentPrompt(name: String, pages: Pages, question: String, room: Int, near: List<Float?>? = null): String {
+    val chosen = select(pages, question, room, near)
     val numbered = pages.pages.size > 1
     return buildString {
         append(if (chosen.whole) "Document « $name »" else "Extraits du document « $name » (${pages.pages.size} page(s), lecture partielle)").appendLine(" :")

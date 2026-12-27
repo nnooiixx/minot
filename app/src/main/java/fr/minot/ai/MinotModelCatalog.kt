@@ -4,7 +4,18 @@ object MinotModelCatalog {
     const val WHISPER_REPO = "ggerganov/whisper.cpp"
     private const val LITERT_AUTHOR = "litert-community"
 
+    /** Petit modèle facultatif, sous licence Apache 2.0, qui compare le sens des textes. */
+    val meaning = AiModel(
+        id = "meaning", name = "Recherche par le sens", fileName = "embeddinggemma-2-text-270m.litertlm",
+        url = "https://huggingface.co/$LITERT_AUTHOR/embeddinggemma-2-text-270m-litert-lm/resolve/main/embeddinggemma-2-text-270m.litertlm",
+        sizeBytes = 164_626_432L, sha256 = "2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb",
+        description = "EmbeddingGemma 2 retrouve un passage même si tu utilises d’autres mots.", role = ModelRole.MEANING,
+        format = "LiteRT-LM · CPU", source = "$LITERT_AUTHOR/embeddinggemma-2-text-270m-litert-lm",
+        repoId = "$LITERT_AUTHOR/embeddinggemma-2-text-270m-litert-lm", recommendedRamBytes = 1_073_741_824L,
+    )
+
     val seed: List<AiModel> = listOf(
+        meaning,
         whisper(
             "whisper-tiny", "Whisper Tiny", "ggml-tiny.bin", 77_691_713L,
             "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",

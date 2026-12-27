@@ -28,7 +28,7 @@ import fr.minot.ai.ModelRole
 import fr.minot.ui.theme.*
 import kotlinx.coroutines.launch
 
-private enum class Page { Welcome, Chat, Models, Settings, Memory, Bench, Camera }
+private enum class Page { Welcome, Chat, Models, Settings, Memory, Bench, Camera, Shelf }
 
 @Composable
 fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Unit={}) {
@@ -140,7 +140,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
         Surface(Modifier.fillMaxSize(),color=colors.background) {
             if(calling.on) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    CallScreen(calling,chatState.ask,call::mouth,call::tap,call::mute,call::hangUp) { agree,always -> chat.answerAsk(agree,always) }
+                    CallScreen(calling,chatState.ask,call::mouth,call::tap,call::mute,call::hangUp,{ agree,always -> chat.answerAsk(agree,always) },chatState.action,chat::answerAction)
                 }
                 BackHandler { call.hangUp() }
                 return@Surface
@@ -152,7 +152,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                     ModalDrawerSheet(drawerContainerColor=colors.background,modifier=Modifier.widthIn(max=340.dp).fillMaxWidth(.88f)) {
                         LibraryDrawer(chatState,busy,{ changeThread(it) },{ changeThread(null,true) },{ key ->
                             drafts.remove(key);chat.delete(key)
-                        },{browse(0)},{closeDrawer();page=Page.Memory},{closeDrawer();page=Page.Settings},::closeDrawer)
+                        },{closeDrawer();page=Page.Shelf},{browse(0)},{closeDrawer();page=Page.Memory},{closeDrawer();page=Page.Settings},::closeDrawer)
                     }
                 }
             ) {
@@ -178,7 +178,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                 ChatRoutes({ scope.launch { drawer.open() } }, {changeThread(null)},
                                     {browse(0)},{browse(3)}, {browse(1,dictation?.model?.id)},
                                     {active?.let { if(it.downloading) models.cancel(it.model) else fetch(it.model) } },
-                                    {page=Page.Camera},::talk)
+                                    {page=Page.Camera},::talk,{page=Page.Shelf})
                             )
                             Page.Models -> ModelsPage(models,catalog,tab,{tab=it},detail,{detail=it},busy,
                                 onUse={ item ->
@@ -192,6 +192,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                             Page.Settings -> SettingsPage(app,call,catalog,SettingsRoutes({page=Page.Memory},{page=Page.Bench},{browse(2)},updates::checkNow,
                                 if(chatState.loaded!=null && !busy) chat::unload else null,::home))
                             Page.Memory -> MemoryPage(app,chatState.recent.size,busy,chat::deleteAll,::home)
+                            Page.Shelf -> catalog.firstOrNull { it.model.role==ModelRole.MEANING }.let { m -> ShelfPage(app,m,{ m?.let { fetch(it.model) } },{ m?.let { models.cancel(it.model) } },::home) }
                             Page.Bench -> BenchPage(active?.takeIf { it.downloaded }?.model,busy) { page=Page.Settings }
                             Page.Camera -> CameraScreen({ chat.attachPhoto(it);home() },::home)
                         }

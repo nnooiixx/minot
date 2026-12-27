@@ -37,13 +37,19 @@ internal fun age(updated: Long, now: Long = System.currentTimeMillis()): String 
 
 @Composable
 internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, open: (Long?) -> Unit, private: () -> Unit, delete: (Long) -> Unit,
-                           models: () -> Unit, memory: () -> Unit, settings: () -> Unit, close: () -> Unit) {
+                           documents: () -> Unit, models: () -> Unit, memory: () -> Unit, settings: () -> Unit, close: () -> Unit) {
     var deleting by remember { mutableStateOf<Long?>(null) }
     var query by remember { mutableStateOf("") }
+    var near by remember { mutableStateOf<List<Hit>>(emptyList()) }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as fr.minot.MinotApplication
     val hits by produceState<List<Hit>?>(null, query, state.recent) {
+        near = emptyList()
         if (query.isBlank()) { value = null; return@produceState }
         delay(120)
-        value = withContext(Dispatchers.Default) { search(state.recent, query) }
+        val exact = withContext(Dispatchers.Default) { search(state.recent, query) }
+        value = exact
+        delay(250)
+        near = app.finder.near(state.recent, query, exact.map { it.thread.id }.toSet())
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -68,8 +74,10 @@ internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, open: (Long?) -> U
         LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
             val found = hits
             if (query.isNotBlank()) {
-                if (found?.isEmpty() == true) item { Text("Aucun résultat", Modifier.padding(vertical = 12.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant) }
+                if (found?.isEmpty() == true && near.isEmpty()) item { Text("Aucun résultat", Modifier.padding(vertical = 12.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant) }
                 items(found.orEmpty(), key = { it.thread.id }) { hit -> ThreadRow(hit.thread, hit.snippet, state, busy, open) { deleting = hit.thread.id } }
+                if (near.isNotEmpty()) item(key = "sens") { Box(Modifier.padding(top = 10.dp, bottom = 4.dp)) { Caption("Proches par le sens") } }
+                items(near, key = { it.thread.id }) { hit -> ThreadRow(hit.thread, hit.snippet, state, busy, open) { deleting = hit.thread.id } }
             } else {
                 if (state.recent.isEmpty()) item {
                     Text("Tes discussions s’afficheront ici.", Modifier.padding(vertical = 12.dp), style = fonts.bodyMedium, color = colors.onSurfaceVariant)
@@ -83,6 +91,7 @@ internal fun LibraryDrawer(state: ChatUiState, busy: Boolean, open: (Long?) -> U
         Text(state.problem ?: "Conservées et chiffrées sur ce téléphone.", color = if (state.problem != null) colors.error else colors.onSurfaceVariant, style = fonts.bodySmall,
             modifier = Modifier.padding(vertical = 10.dp))
         HorizontalDivider(color = colors.outlineVariant)
+        OptionRow(Glyph.BOOKS, "Documents", click = documents)
         OptionRow(Glyph.MODELS, "Modèles", click = models)
         OptionRow(Glyph.BRAIN, "Mémoire", click = memory)
         OptionRow(Glyph.SETTINGS, "Réglages", click = settings)

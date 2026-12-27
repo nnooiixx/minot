@@ -9,6 +9,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.minot.MinotApplication
+import fr.minot.actions.question
 import fr.minot.ai.AiModel
 import fr.minot.voice.*
 import kotlinx.coroutines.*
@@ -62,6 +63,7 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
                 chatModel.preload()
                 launch { speak(chatModel) }
                 launch { chatModel.state.map { it.ask }.distinctUntilChanged().collect { if(it?.oral==true) speaker.say("Je peux chercher sur Internet. Tu es d’accord ?") } }
+                launch { chatModel.state.map { it.action }.distinctUntilChanged().collect { if(it?.oral==true) { recent=it.action.question(); speaker.say(recent) } } }
                 launch { chatModel.state.map { it.error }.distinctUntilChanged().collect { if(it!=null) speaker.say(it) } }
                 launch { speaker.speaking.collect { on ->
                     if(on && asked>0L) { stats.firstSound+=SystemClock.elapsedRealtime()-asked; asked=0L }
@@ -139,6 +141,11 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
                 if(agree!=null) { chat.answerAsk(agree); settle(); return@launch }
                 chat.dropAsk()
             }
+            if(chat.state.value.action!=null) {
+                val agree=consent(words)
+                if(agree!=null) { chat.answerAction(agree); settle(); return@launch }
+                chat.dropAction()
+            }
             if(!chat.send(words,oral=true)) {
                 generating=false
                 speaker.say(chat.state.value.error ?: "Je ne peux pas répondre. Vérifie le modèle choisi.")
@@ -168,7 +175,7 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
     /** Déduit l’état affiché de ce qui se passe réellement. */
     private fun settle() {
         if(!mutable.value.on || mutable.value.phase==Phase.Muted) return
-        val waiting=chat?.state?.value?.ask!=null
+        val waiting=chat?.state?.value?.let { it.ask!=null || it.action!=null }==true
         phase(when {
             listener.talking -> Phase.Hearing
             speaker.speaking.value -> Phase.Speaking
@@ -178,7 +185,7 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
     }
     private fun phase(next:Phase) { mutable.update { if(it.on) it.copy(phase=next,level=if(next==Phase.Muted) 0f else it.level) else it } }
 
-    fun hangUp() { interrupt(); chat?.dropAsk(); session?.cancel() }
+    fun hangUp() { interrupt(); chat?.dropAsk(); chat?.dropAction(); session?.cancel() }
     private fun close() {
         generating=false
         task?.cancel()

@@ -47,6 +47,8 @@ fun MemoryPage(app: MinotApplication, threads: Int, busy: Boolean, forgetAll: ()
                 }
             }
             HorizontalDivider(color = colors.outlineVariant)
+            RemindersSection(app)
+            HorizontalDivider(color = colors.outlineVariant)
             BackupSection(app)
             HorizontalDivider(color = colors.outlineVariant)
             if (facts.isNotEmpty()) TextButton(onClick = { clearing = 1 }) { Text("Tout oublier", color = colors.error) }

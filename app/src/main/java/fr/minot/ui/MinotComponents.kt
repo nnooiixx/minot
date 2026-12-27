@@ -37,7 +37,8 @@ enum class Glyph {
     MENU, NEW, PLUS, BACK, DOWN, NEXT, CLOSE, MIC, SEND, STOP,
     PAUSE, CHECK, SEARCH, COPY, TRASH, DOWNLOAD, ARROW, MODELS,
     SETTINGS, REFRESH, LOCK, DEVICE, EDIT,
-    CAMERA, IMAGE, FILE, CALL, HANGUP, BRAIN, MUTE, GAUGE, TURN
+    CAMERA, IMAGE, FILE, CALL, HANGUP, BRAIN, MUTE, GAUGE, TURN,
+    SHARE, BOOKS, CLOCK
 }
 
 @Composable
@@ -62,6 +63,9 @@ fun Mark(glyph: Glyph, tint: Color = colors.onSurface, size: Dp = 22.dp) {
             Glyph.MUTE -> {r(5,1,2,6);r(4,2,4,4);r(4,8,4);r(5,9,2,2);for(i in 1..10)r(i,i,2)}
             Glyph.GAUGE -> {r(3,2,6);r(1,4,1,5);r(2,3);r(9,3);r(10,4,1,5);r(5,7,2,2);r(7,5,1,2);r(8,4);r(2,9,8)}
             Glyph.TURN -> {r(2,3,7);r(1,4,1,4);r(8,1,1,5);r(9,2,1,3);r(3,9,7);r(10,5,1,4);r(3,7,1,5);r(2,8,1,3)}
+            Glyph.SHARE -> {r(5,1,2,7);r(4,2,4);r(3,3,2);r(7,3,2);r(1,6,1,5);r(10,6,1,5);r(1,10,10);r(1,6,2);r(9,6,2)}
+            Glyph.BOOKS -> {r(1,1,3);r(1,10,3);r(1,1,1,10);r(4,1,1,10);r(5,3,3);r(5,10,3);r(7,3,1,8);r(9,2,2);r(9,10,2);r(9,2,1,9);r(10,2,1,9);r(2,3,2)}
+            Glyph.CLOCK -> {r(4,1,4);r(4,10,4);r(1,4,1,4);r(10,4,1,4);r(2,2,2);r(8,2,2);r(2,9,2);r(8,9,2);r(2,3);r(9,3);r(2,8);r(9,8);r(5,3,1,4);r(5,6,3)}
             Glyph.PLUS -> {r(5,1,2,10);r(1,5,10,2)}
             Glyph.CLOSE -> for(i in 2..9) { r(i,i,1,2); r(11-i,i,1,2) }
             Glyph.SEARCH -> {r(3,1,4); r(3,8,4); r(1,3,1,4);r(8,3,1,4)

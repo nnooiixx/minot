@@ -53,6 +53,12 @@ internal fun spokenText(text: String): String = text
     .replace(Regex("""[\p{So}\uFE0F\u200D]"""), "")
     .replace(Regex("""\s+"""), " ").replace(Regex(""" ([.,])"""), "$1").trim()
 
+/** Réponse sans mise en forme, pour la partager dans une autre application. */
+internal fun plainText(text: String): String = text.lines().filterNot { it.trim().startsWith("```") }.joinToString("\n") { line ->
+    line.replace(Regex("""\[(\d+)](?!\()"""), "").replace(Regex("""\[([^\]]+)]\((https?://[^)]+)\)"""), "$1 ($2)").replace(Regex("""^(\s*)#{1,6}\s+"""), "$1")
+        .replace(Regex("""^(\s*)[*+-]\s+"""), "$1• ").replace(Regex("""\*\*|__|`"""), "").replace(Regex(""" +([.,])"""), "$1").trimEnd()
+}.trim()
+
 internal enum class Command { STOP, HANG_UP }
 internal fun command(text: String): Command? {
     val words = text.fold().replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim().removePrefix("minot ").removeSuffix(" minot")
@@ -66,7 +72,7 @@ internal fun command(text: String): Command? {
 internal fun consent(text: String): Boolean? {
     val words = text.fold().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
     if (words.size > 6 || words.isEmpty()) return null
-    if (words.any { it in setOf("non", "pas", "jamais", "inutile") }) return false
-    if (words.any { it in setOf("oui", "ouais", "ok", "accord", "vas", "volontiers", "cherche", "yes", "bien") }) return true
+    if (words.any { it in setOf("non", "pas", "jamais", "inutile", "annule", "laisse") }) return false
+    if (words.any { it in setOf("oui", "ouais", "ok", "accord", "vas", "volontiers", "cherche", "yes", "bien", "fais", "confirme", "parfait") }) return true
     return null
 }

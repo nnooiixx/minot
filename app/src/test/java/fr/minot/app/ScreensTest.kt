@@ -91,6 +91,27 @@ class ScreensTest {
         wait("Le plus rapide".uppercase()); shot("performances-noir")
         assertEquals(fr.minot.ai.Accelerator.GPU, app.accelerators.fastest("qwen-06b"))
     }
+    @Test fun documentsActionsAndReminders() {
+        app.vault.write("d-1", "Texte du bail".toByteArray())
+        app.shelf.merge("""[{"id":1,"name":"Bail appartement.pdf","pages":12,"size":24000}]""")
+        app.reminders.add(System.currentTimeMillis() + 3_600_000, "Appeler Paul")
+        rule.setContent { MinotApp() }
+        rule.onNodeWithContentDescription("Chercher dans mes documents").performClick()
+        assertTrue(app.settings.options.value.shelf)
+        rule.onNodeWithContentDescription("Message").performTextInput("Mets un minuteur de 10 minutes")
+        shot("chat-docs")
+        rule.onNodeWithContentDescription("Envoyer").performClick()
+        wait("Lancer un minuteur de 10 minutes ?"); shot("accord-action")
+        rule.onNodeWithText("Annuler").performClick()
+        wait("je ne fais rien")
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Documents").performClick()
+        wait("Bail appartement.pdf"); shot("documents")
+        rule.onNodeWithContentDescription("Retour").performClick()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Mémoire").performClick()
+        rule.onNodeWithText("Appeler Paul").performScrollTo(); shot("rappels")
+    }
     @Test fun privateShortcut() {
         var incoming by androidx.compose.runtime.mutableStateOf<Incoming?>(Incoming.Shortcut(Quick.PRIVATE))
         rule.setContent { MinotApp(incoming) { incoming = null } }

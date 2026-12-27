@@ -20,6 +20,20 @@
 - Les préférences viennent uniquement de phrases explicites, comme « Retiens que… » ou « Appelle-moi… », ou de la page **Mémoire**. Chaque ajout peut être annulé.
 - Quand une discussion devient trop longue pour le modèle, sa partie ancienne est résumée localement.
 
+- `Backup` écrit une archive protégée par mot de passe (PBKDF2-SHA256, 600 000 tours, puis AES-256-GCM par blocs). Elle est vérifiée en entier avant toute restauration. Les jetons et les modèles n’y sont pas.
+
+## Téléchargements (`ai/Downloads.kt`)
+
+Les transferts appartiennent à l’application, pas à l’écran. Un service de premier plan `dataSync` affiche la progression. Une coupure est suivie de nouveaux essais espacés pendant trente minutes. Un refus définitif, comme une licence, n’est pas réessayé. Ce qui a commencé en Wi-Fi attend le Wi-Fi.
+
+## Actions (`actions/`)
+
+Des règles locales reconnaissent les minuteurs, réveils, rappels, événements et brouillons. Le modèle n’intervient pas et ne peut donc rien déclencher, même si une page Web ou un document le demande. Chaque action attend un accord. Les rappels sont chiffrés : l’alarme d’Android ne contient qu’un numéro. Les calculs utilisent `BigDecimal`.
+
+## Recherche (`search/`)
+
+`Meaning` garde pour chaque passage un vecteur de 256 octets, chiffré et supprimé avec le texte d’origine. `Finder` additionne les mots communs et la proximité de sens. Sans le modèle facultatif, seuls les mots comptent. Rien n’est calculé pour une discussion privée. `Shelf` conserve le texte des documents de la bibliothèque.
+
 ## Images et documents (`docs/`)
 
 Les photos sont réduites et réencodées sans métadonnées. Le texte est lu par ML Kit sur le téléphone. Un modèle capable de voir reçoit aussi l’image. Pour les PDF, Word et fichiers texte, les passages les plus proches de la question sont transmis avec leur page. Les pages PDF numérisées passent par la reconnaissance de texte.

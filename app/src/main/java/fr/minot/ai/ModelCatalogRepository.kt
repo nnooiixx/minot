@@ -28,7 +28,7 @@ data class CatalogRefreshResult(
 
 class ModelCatalogRepository(context: Context, private val soc: String? = deviceSoc()) {
     private val preferences = context.getSharedPreferences("minot_model_catalog", Context.MODE_PRIVATE)
-    private val mutableModels = MutableStateFlow(loadCachedModels().ifEmpty { MinotModelCatalog.seed }.usable())
+    private val mutableModels = MutableStateFlow(loadCachedModels().let { cached -> cached + MinotModelCatalog.seed.filter { s -> cached.none { it.id == s.id } } }.usable())
     private var lastRefresh = preferences.getLong(KEY_UPDATED_AT, 0L).takeIf { preferences.contains(KEY_CACHE) } ?: 0L
 
     val models: StateFlow<List<AiModel>> = mutableModels.asStateFlow()

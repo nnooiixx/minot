@@ -35,7 +35,22 @@ class FakeEngine : ChatEngine {
     override suspend fun bench(model: AiModel, accelerator: Accelerator) = if (accelerator == Accelerator.GPU) BenchResult(accelerator, 1293.0, 22.1, .8, 1.2) else BenchResult(accelerator, 195.0, 17.7, 5.3, 2.0)
 }
 
+/** Deux textes sont proches s’ils parlent du même thème. */
+class FakeEmbedder : fr.minot.search.Embedder {
+    override var ready = false
+    var calls = 0
+    private val themes = listOf(listOf("vegetarien", "viande", "legumes"), listOf("velo", "bicyclette", "guidon"), listOf("resilier", "contrat", "mettre fin"))
+    override suspend fun embed(text: String, question: Boolean): FloatArray {
+        calls++
+        val plain = text.lowercase().replace('é', 'e').replace('è', 'e')
+        val theme = themes.indexOfFirst { words -> words.any { it in plain } }
+        return FloatArray(256).also { it[if (theme >= 0) theme else 10 + Math.floorMod(plain.hashCode(), 200)] = 1f }
+    }
+    override fun release() {}
+}
+
 class TestApp : MinotApplication() {
+    override val embedder = FakeEmbedder()
     val fake = FakeEngine()
     override val engine: ChatEngine get() = fake
     override val keys: KeyWrapper get() = object : KeyWrapper {

@@ -1,4 +1,4 @@
-# Composants 0.6
+# Composants 0.7
 
 | Domaine | Composants |
 | --- | --- |

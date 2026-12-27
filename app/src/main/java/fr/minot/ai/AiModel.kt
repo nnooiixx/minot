@@ -3,6 +3,8 @@ package fr.minot.ai
 enum class ModelRole {
     TRANSCRIPTION,
     CONVERSATION,
+    /** Recherche par le sens. */
+    MEANING,
 }
 
 data class AiModel(

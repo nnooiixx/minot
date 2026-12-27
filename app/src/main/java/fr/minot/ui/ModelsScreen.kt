@@ -22,6 +22,7 @@ import fr.minot.ui.theme.*
 
 internal fun AiModel.picture() = when {
     role==ModelRole.TRANSCRIPTION -> Sprite.MIC
+    role==ModelRole.MEANING -> Sprite.COMPASS
     name.contains("Qwen",true) -> Sprite.MOUNTAIN
     name.contains("Gemma",true) -> Sprite.FLOWER
     name.contains("DeepSeek",true) -> Sprite.WAVE
@@ -32,6 +33,7 @@ internal fun AiModel.picture() = when {
 internal fun AiModel.headline() = when {
     soc!=null -> "NPU"
     vision -> "Voit les images"
+    role==ModelRole.MEANING -> "Documents et discussions"
     experimental -> "Expérimental"
     id=="qwen-06b" || id=="whisper-tiny" -> "Pour débuter"
     role==ModelRole.TRANSCRIPTION -> "Dictée"
@@ -158,7 +160,8 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
             if(m.soc!=null)Text("Compilé pour le NPU de ta puce ("+m.soc+"). Mémoire de conversation plus courte.",style=fonts.bodyMedium,color=colors.secondary)
             if(m.vision)Text("Comprend les photos et les captures d’écran.",style=fonts.bodyMedium,color=colors.secondary)
             if(m.gated)Text("Licence à accepter sur huggingface.co, puis jeton à ajouter dans Réglages.",style=fonts.bodyMedium,color=colors.primary)
-            Text(if(isVoice)"Transforme ta voix en texte sur ce téléphone. Tu peux relire le message avant de l’envoyer."
+            Text(if(m.role==ModelRole.MEANING)"Retrouve un passage de tes documents ou d’une ancienne discussion même si tu utilises d’autres mots."
+                else if(isVoice)"Transforme ta voix en texte sur ce téléphone. Tu peux relire le message avant de l’envoyer."
                 else if(m.experimental)"Ce modèle communautaire peut être lent ou incompatible avec certains téléphones."
                 else "Une fois téléchargé, ce modèle te permet de discuter sans connexion.",
                 style=fonts.bodyLarge,color=colors.onSurfaceVariant)
@@ -174,6 +177,7 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
                     Text(if(item.waiting)"En attente du réseau. La reprise est automatique." else "Tu peux quitter Minot, le téléchargement continue.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
                     Primary("Mettre en pause",Glyph.PAUSE,click=pause)
                 }
+                item.downloaded && m.role==ModelRole.MEANING -> Text("Installé et actif.",style=fonts.titleMedium,color=colors.secondary)
                 item.downloaded -> Primary(if(isVoice)"Utiliser pour la dictée" else "Discuter avec ce modèle",enabled=!busy,click=use)
                 else -> Primary((if(item.downloadedBytes>0L)"Reprendre" else "Télécharger")+" · "+formatBytes(m.sizeBytes),
                     Glyph.DOWNLOAD,click=download)

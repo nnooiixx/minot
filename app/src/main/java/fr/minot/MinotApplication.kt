@@ -3,15 +3,20 @@ package fr.minot
 import android.app.Application
 import android.content.ComponentCallbacks2
 import fr.minot.ai.*
+import fr.minot.actions.*
 import fr.minot.docs.FileReader
+import fr.minot.docs.Shelf
 import fr.minot.docs.pdfPages
 import fr.minot.memory.*
+import fr.minot.search.*
 import fr.minot.voice.CallStats
 import fr.minot.web.HttpPages
 import fr.minot.web.WebReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -32,6 +37,20 @@ open class MinotApplication : Application() {
     val history by lazy { History(vault, scope).also { it.load() } }
     val facts by lazy { FactStore(vault, scope).also { it.load() } }
     val secrets by lazy { Secrets(vault) }
+    val shelf by lazy { Shelf(vault, scope) { files.read(it) }.also { it.load() } }
+    open val embedder: Embedder by lazy { LiteRtEmbedder(this, modelManager) }
+    val meaning by lazy { Meaning(vault, embedder) }
+    val finder by lazy { Finder(meaning, history, shelf) { care.pace.background } }
+    val reminders by lazy { Reminders(this, vault) }
+    val performer by lazy { Performer(this, reminders) }
+    private val upkeep = java.util.concurrent.atomic.AtomicBoolean()
+    /** Tâches de fond, lancées une seule fois à l’ouverture de Minot. */
+    fun wake() {
+        if (!upkeep.compareAndSet(false, true)) return
+        downloads.resume()
+        scope.launch(Dispatchers.IO) { runCatching { reminders.rearm() } }
+        scope.launch { finder.follow(downloads.state.map { it[MinotModelCatalog.meaning.id]?.done == true }.distinctUntilChanged()) }
+    }
     open val files by lazy { FileReader(this) }
     internal open val web by lazy {
         WebReader(HttpPages({ secrets.get(Secrets.BRAVE) }, { bytes ->
@@ -45,6 +64,7 @@ open class MinotApplication : Application() {
         // En arrière-plan, Android réclame de la mémoire : mieux vaut décharger que se faire arrêter.
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             whisper.release()
+            embedder.release()
             scope.launch { engine.release() }
         }
     }

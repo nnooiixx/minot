@@ -7,9 +7,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.minot.MinotApplication
 import fr.minot.WebMode
+import fr.minot.actions.*
 import fr.minot.ai.*
 import fr.minot.docs.*
 import fr.minot.memory.*
+import fr.minot.search.credit
+import fr.minot.search.shelfPrompt
 import fr.minot.web.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -27,6 +30,9 @@ internal fun List<ChatMessage>.beforeLastQuestion() =
 /** Demande d’accord avant une recherche que Minot juge utile. */
 data class WebAsk(val text: String, val files: List<Attachment>, val oral: Boolean)
 
+/** Action sur le téléphone, en attente de l’accord. */
+data class ActionAsk(val text: String, val action: PhoneAction, val oral: Boolean)
+
 /** Morceau de réponse à lire. Un texte null marque la fin. */
 data class Spoken(val turn:Long, val text:String?)
 
@@ -40,6 +46,7 @@ data class ChatUiState(
     val accelerator: Accelerator? = null,
     val error: String? = null,
     val ask: WebAsk? = null,
+    val action: ActionAsk? = null,
     val attached: List<Attachment> = emptyList(),
     val reading: Int = 0,
     val problem: String? = null,
@@ -88,20 +95,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             else s.recent.firstOrNull { it.id == id } ?: return
         val left=s.current
         s.attached.forEach { history.drop(it.key) }
-        mutable.value = s.copy(current=target,error=null,ask=null,attached=emptyList())
+        unfinished=null
+        mutable.value = s.copy(current=target,error=null,ask=null,action=null,attached=emptyList())
         if(left.private) history.delete(left) else summarize(left,Long.MAX_VALUE)
     }
     fun delete(id: Long) {
         val s=mutable.value
         if (s.busy) return
         (if(s.current.id==id) s.current else s.recent.firstOrNull { it.id==id })?.let(history::delete)
-        if (s.current.id==id) mutable.update { it.copy(current=ThreadData(history.nextId(),emptyList()),error=null,ask=null) }
+        if (s.current.id==id) mutable.update { it.copy(current=ThreadData(history.nextId(),emptyList()),error=null,ask=null,action=null) }
     }
     fun deleteAll() {
         if(mutable.value.busy) return
         background?.cancel()
         history.deleteAll()
-        mutable.update { it.copy(current=ThreadData(history.nextId(),emptyList()),error=null,ask=null) }
+        mutable.update { it.copy(current=ThreadData(history.nextId(),emptyList()),error=null,ask=null,action=null) }
     }
     fun unload() { if (!mutable.value.busy) { background?.cancel(); app.scope.launch { engine.release() } } }
 
@@ -144,6 +152,43 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         return ask?.text
     }
 
+    // Actions sur le téléphone
+    /** Demande incomplète (« Quand ? »), à réunir avec la réponse suivante. */
+    private var unfinished:String?=null
+    fun answerAction(agree: Boolean) {
+        val ask=mutable.value.action ?: return
+        mutable.update { it.copy(action=null) }
+        settle(ask.text,if(agree) app.performer.run(ask.action) else "D’accord, je ne fais rien.",ask.oral)
+    }
+    /** La phrase n’était pas une demande d’action : le modèle y répond. */
+    fun discussAction() {
+        val ask=mutable.value.action ?: return
+        mutable.update { it.copy(action=null) }
+        send(ask.text,decided=true,oral=ask.oral)
+    }
+    fun dropAction() { mutable.update { it.copy(action=null) } }
+    /** Ajoute un échange complet, sans passer par le modèle. */
+    private fun settle(text:String, reply:String, oral:Boolean) {
+        val question=ChatMessage(history.nextId(),text,true)
+        val answer=ChatMessage(history.nextId(),reply,false)
+        if(oral) oralTurn=answer.id
+        edit { it.copy(messages=it.messages+question+answer,updated=System.currentTimeMillis()) }
+        if(oral) { spoken.tryEmit(Spoken(answer.id,reply)); spoken.tryEmit(Spoken(answer.id,null)) }
+    }
+    /** Vrai si la phrase a été traitée ici. */
+    private fun act(input:String, oral:Boolean):Boolean {
+        val earlier=unfinished
+        unfinished=null
+        val joined=earlier?.let { it+" "+input }?.takeIf { input.length<60 }
+        val order=joined?.let { text -> actionFor(text)?.takeIf { it !is PhoneAction.Reply }?.let { text to it } }
+            ?: actionFor(input)?.let { input to it } ?: return false
+        when(val action=order.second) {
+            is PhoneAction.Reply -> { if(action.incomplete) unfinished=input; settle(input,action.text,oral) }
+            else -> mutable.update { it.copy(action=ActionAsk(order.first,action,oral),error=null) }
+        }
+        return true
+    }
+
     /** Relit les pages déjà ouvertes, sans nouvelle requête. */
     fun compare(message: ChatMessage) = send("Compare ces sources dans un tableau : points communs, différences, dates. Sujet : "+message.text.take(180),
         decided=true,reuse=message.sources)
@@ -174,6 +219,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val available=manager.isDownloaded(model)
         val options=app.settings.options.value
         if (input.isEmpty() || previous.busy || previous.reading>0) return false
+        if(!retry && !online && !decided && files.isEmpty() && options.actions && act(input,oral)) return true
         val suggested=!retry && !online && !decided && !previous.current.private && files.isEmpty() && options.web!=WebMode.NEVER && needsWeb(input)
         if(suggested && options.web==WebMode.ASK) {
             mutable.update { it.copy(ask=WebAsk(input,files,oral),error=null) }
@@ -193,7 +239,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         fun show(messages:List<ChatMessage>) = mutable.update {
             it.copy(current=it.current.copy(messages=messages,updated=System.currentTimeMillis()))
         }
-        mutable.value = previous.copy(attached=emptyList(),ask=null,
+        mutable.value = previous.copy(attached=emptyList(),ask=null,action=null,
             loading=available && previous.loaded != model.id,replying=true,error=null,
             webStatus=if(web) "Préparation des sources…" else null)
         show(pending)
@@ -225,7 +271,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 for(file in prompt.files) {
                     val bytes=history.fetch(file.key)
                     if(bytes==null) { note(file.name+" est introuvable."); continue }
-                    if(file.kind==Kind.DOCUMENT) body.appendLine(documentPrompt(file.name,Pages.decode(bytes),input,room/prompt.files.size))
+                    if(file.kind==Kind.DOCUMENT) {
+                        val pages=Pages.decode(bytes)
+                        val share=room/prompt.files.size
+                        body.appendLine(documentPrompt(file.name,pages,input,share,sense(file,pages,input,share)))
+                    }
                     else {
                         if(sees) images+=bytes
                         if(file.text.isNotBlank()) body.appendLine("Texte lu dans l’image « "+file.name+" » :\n"+file.text.take(if(sees) 900 else room/prompt.files.size)+"\nFin du texte lu.")
@@ -235,8 +285,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-                if(prompt.files.isEmpty() && found.isEmpty()) earlierDocument(before,input)?.let { (file,pages) ->
-                    if(select(pages,input,room/2).matched) body.appendLine(documentPrompt(file.name,pages,input,room/2))
+                val library=if(options.shelf && prompt.files.isEmpty() && found.isEmpty() && app.shelf.docs.value.isNotEmpty() && keywords(input).isNotEmpty())
+                    app.finder.inShelf(input,room).first else emptyList()
+                if(library.isNotEmpty()) { body.append(shelfPrompt(library)); note(credit(library)) }
+                if(prompt.files.isEmpty() && found.isEmpty() && library.isEmpty()) earlierDocument(before,input)?.let { (file,pages) ->
+                    val near=sense(file,pages,input,room/2)
+                    if(select(pages,input,room/2,near).matched) body.appendLine(documentPrompt(file.name,pages,input,room/2,near))
                 }
                 show(pending)
                 val question=body.toString()+asQuestion(input,found,room.coerceAtMost(3600))
@@ -277,6 +331,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
     private var frame=0L
 
+    /** Rien n’est calculé pour un document court (lu en entier) ni pour une discussion privée (rien ne doit rester sur le disque). */
+    private suspend fun sense(file:Attachment, pages:Pages, input:String, room:Int):List<Float?>? {
+        if(!app.meaning.ready || mutable.value.current.private || keywords(input).isEmpty() || pages.pages.sumOf { it.length }<=room) return null
+        mutable.update { it.copy(webStatus="Lecture du document…") }
+        return try { app.finder.senses(file.key,pages,input) } finally { mutable.update { it.copy(webStatus=null) } }
+    }
     private suspend fun earlierDocument(before:List<ChatMessage>, input:String):Pair<Attachment,Pages>? {
         if(keywords(input).isEmpty()) return null
         val file=before.takeLast(10).flatMap { it.files }.lastOrNull { it.kind==Kind.DOCUMENT } ?: return null

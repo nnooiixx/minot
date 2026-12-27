@@ -28,6 +28,10 @@ Le catalogue de secours contient notamment :
 
 Les tailles et empreintes initiales ont été relevées sur l’API Hugging Face le 26 décembre 2026. Elles sont revérifiées lors de la synchronisation. Les fichiers sont contrôlés pendant le téléchargement avec SHA-256, puis une nouvelle fois avant le chargement du moteur natif.
 
+## Recherche par le sens
+
+EmbeddingGemma 2 270M (165 Mo, licence Apache 2.0, processeur uniquement) est facultatif. Il compare des textes et ne rédige rien. Minot le décharge après une minute d’inactivité.
+
 ## Compatibilité et sécurité
 
 - Les variantes récentes et communautaires sont marquées expérimentales.

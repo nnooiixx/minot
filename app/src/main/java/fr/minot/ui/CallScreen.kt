@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import fr.minot.ui.theme.Ember
 
 @Composable
-fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Unit, mute: () -> Unit, hangUp: () -> Unit, answer: (Boolean, Boolean) -> Unit) {
+fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Unit, mute: () -> Unit, hangUp: () -> Unit, answer: (Boolean, Boolean) -> Unit, action: ActionAsk? = null, act: (Boolean) -> Unit = {}) {
     val touch = rememberTouch()
     val window = LocalActivity.current?.window
     // Le micro ne reste jamais ouvert en arrière-plan.
@@ -59,6 +59,7 @@ fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Un
             state.error?.let { Text(it, style = fonts.bodyMedium, color = colors.error, textAlign = TextAlign.Center) }
         }
         state.notice?.let { Text(it, style = fonts.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center) }
+        action?.let { ActionConsent(it, act) }
         ask?.let { WebConsent(it, answer) }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(38.dp)) {

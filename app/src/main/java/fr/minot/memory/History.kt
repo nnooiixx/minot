@@ -61,7 +61,7 @@ class History(private val vault: Vault, private val scope: CoroutineScope, io: C
         mutable.update { lib -> lib.copy(threads = lib.threads.filterNot { it.id == thread.id }) }
         val keys = thread.messages.flatMap { m -> m.files.map { it.key } }
         keys.forEach(volatile::remove)
-        if (!thread.private) scope.launch(disk) { vault.delete("t-${thread.id}"); keys.forEach(vault::delete) }
+        if (!thread.private) scope.launch(disk) { vault.delete("t-${thread.id}"); vault.delete("e-t-${thread.id}"); keys.forEach { vault.delete(it); vault.delete("e-f-$it") } }
     }
 
     /** Reprend une discussion d’une sauvegarde, sauf si celle du téléphone est plus récente. */

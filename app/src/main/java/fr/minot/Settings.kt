@@ -20,6 +20,10 @@ data class Options(
     val bargeIn: Boolean = true,
     val voice: String? = null,
     val rate: Float = 1f,
+    /** Chercher dans la bibliothèque à chaque question. */
+    val shelf: Boolean = false,
+    /** Proposer minuteurs, rappels, agenda et brouillons. */
+    val actions: Boolean = true,
 )
 
 class Settings(context: Context) {
@@ -28,7 +32,7 @@ class Settings(context: Context) {
         Options(getInt("mode", 0), getBoolean("motion", true), getBoolean("haptics", true),
             WebMode.entries.getOrElse(getInt("web", 1)) { WebMode.ASK },
             getBoolean("memory", true), getBoolean("summaries", true), getBoolean("preload", true), getBoolean("barge", true),
-            getString("voice", null), getFloat("rate", 1f))
+            getString("voice", null), getFloat("rate", 1f), getBoolean("shelf", false), getBoolean("actions", true))
     })
     val options = mutable.asStateFlow()
 
@@ -38,7 +42,7 @@ class Settings(context: Context) {
         preferences.edit {
             putInt("mode", next.theme); putBoolean("motion", next.motion); putBoolean("haptics", next.haptics); putInt("web", next.web.ordinal)
             putBoolean("memory", next.memory); putBoolean("summaries", next.summaries); putBoolean("preload", next.preload)
-            putBoolean("barge", next.bargeIn); putString("voice", next.voice); putFloat("rate", next.rate)
+            putBoolean("barge", next.bargeIn); putString("voice", next.voice); putFloat("rate", next.rate); putBoolean("shelf", next.shelf); putBoolean("actions", next.actions)
         }
     }
 }

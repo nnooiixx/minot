@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.minot.MinotApplication
 import fr.minot.memory.Attachment
 import fr.minot.memory.Kind
@@ -52,7 +53,7 @@ private val prompts=listOf(
 
 /** Actions de l’écran de chat qui mènent ailleurs. */
 class ChatRoutes(val menu:()->Unit,val fresh:()->Unit,val models:()->Unit,val vision:()->Unit,val voices:()->Unit,
-                 val transfer:()->Unit,val camera:()->Unit,val call:()->Unit)
+                 val transfer:()->Unit,val camera:()->Unit,val call:()->Unit,val shelf:()->Unit)
 
 @Composable
 fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:VoiceState,
@@ -64,6 +65,9 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
     var cursor by remember(state.current.id) { mutableStateOf(TextFieldValue(draft,TextRange(draft.length))) }
     val fieldValue = if (cursor.text == draft) cursor else TextFieldValue(draft,TextRange(draft.length))
     val typing=mic.mode==Mic.Idle
+    val app=LocalContext.current.applicationContext as MinotApplication
+    val options by app.settings.options.collectAsStateWithLifecycle()
+    val shelf=app.shelf.docs.collectAsStateWithLifecycle().value.size
     var adding by remember { mutableStateOf(false) }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if(allowed && speech?.downloaded==true) voice.start(speech.model) else voice.denied()
@@ -86,7 +90,7 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
         edit(text)
         field.requestFocus()
     }
-    val empty=state.current.messages.isEmpty() && state.ask==null
+    val empty=state.current.messages.isEmpty() && state.ask==null && state.action==null
     val downloading=selected?.downloading==true
     val installed=selected?.downloaded==true
     val fullName=selected?.model?.name ?: "Modèles"
@@ -188,8 +192,10 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                             Attach(Glyph.IMAGE,"Photo ou capture d’écran") { adding=false;photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                             Attach(Glyph.FILE,"Document") { adding=false;documents.launch(arrayOf("application/pdf","text/*","application/json",
                                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document","image/*")) }
+                            Attach(Glyph.BOOKS,"Bibliothèque de documents") { adding=false;focus.clearFocus();go.shelf() }
                         }
                     }
+                    if(shelf>0) ShelfSwitch(options.shelf,!state.busy) { on -> touch.tick();app.settings.update { it.copy(shelf=on) } }
                     WebSwitch(online,!state.busy){touch.tick();setOnline(it)}
                     Spacer(Modifier.weight(1f))
                     Action(Glyph.MIC,"Dicter un message",!state.busy,perform=::speak)
@@ -303,11 +309,12 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
     // Numéro de la source touchée, par message. Le compteur permet de rouvrir la même.
     val focused=remember { mutableStateMapOf<Long,Int>() }
     val jump by remember { derivedStateOf { list.firstVisibleItemIndex>0 || list.firstVisibleItemScrollOffset>180 } }
-    LaunchedEffect(messages.size,state.ask) { if(latest?.fromUser!=false || state.ask!=null || !jump) list.scrollToItem(0) }
+    LaunchedEffect(messages.size,state.ask,state.action) { if(latest?.fromUser!=false || state.ask!=null || state.action!=null || !jump) list.scrollToItem(0) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(),state=list,reverseLayout=true,
             contentPadding=PaddingValues(horizontal=18.dp,vertical=14.dp),
             verticalArrangement=Arrangement.spacedBy(18.dp,Alignment.Bottom)) {
+            state.action?.let { request -> item(key="action") { ActionConsent(request,chat::answerAction,chat::discussAction) } }
             state.ask?.let { request -> item(key="ask") { WebConsent(request){agree,always -> chat.answerAsk(agree,always)} } }
             if (state.busy && latest?.fromUser==true) item(key="thinking") {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -350,6 +357,7 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                     else if(m.notice!=null) Text(m.notice,Modifier.padding(top=6.dp),style=fonts.bodySmall,color=colors.onSurfaceVariant)
                     if(!state.busy || m.id!=latest?.id)Row {
                         Action(Glyph.COPY,"Copier",tint=colors.onSurfaceVariant){ touch.tick();copyText(context,m.text) }
+                        if(!m.fromUser)Action(Glyph.SHARE,"Partager",tint=colors.onSurfaceVariant){ shareText(context,fr.minot.voice.plainText(m.text)) }
                         if(m.fromUser)Action(Glyph.EDIT,"Reprendre dans le brouillon",typing,colors.onSurfaceVariant){edit(m.text)}
                         if(m.id==latest?.id && !state.busy)Action(Glyph.REFRESH,if(m.web && m.sources.isEmpty())"Reprendre la recherche" else "Réessayer",typing,colors.onSurfaceVariant){
                             touch.tick()
