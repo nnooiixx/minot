@@ -6,6 +6,7 @@ import fr.minot.ai.*
 import fr.minot.docs.FileReader
 import fr.minot.docs.pdfPages
 import fr.minot.memory.*
+import fr.minot.voice.CallStats
 import fr.minot.web.HttpPages
 import fr.minot.web.WebReader
 import kotlinx.coroutines.CoroutineScope
@@ -22,9 +23,12 @@ open class MinotApplication : Application() {
     val care by lazy { DeviceCare(this) }
     val accelerators by lazy { AcceleratorStore(this) }
     open val engine: ChatEngine by lazy { LiteRtEngine(this, modelManager, accelerators, care) }
+    val downloads by lazy { Downloads(this) }
+    val backups by lazy { Backups(this) }
+    val calls = CallStats()
     val whisper by lazy { WhisperEngine(modelManager, care) }
     internal open val keys: KeyWrapper get() = KeystoreWrapper()
-    private val vault by lazy { Vault(File(filesDir, "vault"), keys) }
+    internal val vault by lazy { Vault(File(filesDir, "vault"), keys) }
     val history by lazy { History(vault, scope).also { it.load() } }
     val facts by lazy { FactStore(vault, scope).also { it.load() } }
     val secrets by lazy { Secrets(vault) }

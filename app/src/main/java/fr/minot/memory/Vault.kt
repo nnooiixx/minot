@@ -96,6 +96,7 @@ class Vault(private val directory: File, private val wrapper: KeyWrapper) {
     }
 
     fun names(prefix: String): List<String> = directory.list().orEmpty().filter { it.startsWith(prefix) && !it.endsWith(TMP) }.sorted()
+    fun has(name: String) = file(name).isFile
     fun delete(name: String) { file(name).delete() }
 
     private fun file(name: String): File {

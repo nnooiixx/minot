@@ -31,6 +31,12 @@ internal fun copyText(context: Context, text: String) {
     if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copié", Toast.LENGTH_SHORT).show()
 }
 
+/** Ouvre le menu de partage d’Android. L’application choisie reçoit uniquement ce texte. */
+internal fun shareText(context: Context, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+    runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
+}
+
 private class Palette(val link: Color, val code: Color, val onLink: Color)
 
 private fun AnnotatedString.Builder.write(spans: List<Span>, palette: Palette, open: (String) -> Unit, cite: (Int) -> Unit) {

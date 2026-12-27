@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.minot.MinotApplication
@@ -14,7 +15,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 enum class Phase { Off, Preparing, Listening, Hearing, Thinking, Speaking, Muted }
-data class CallState(val phase:Phase=Phase.Off, val heard:String="", val said:String="", val level:Float=0f, val error:String?=null) {
+data class CallState(val phase:Phase=Phase.Off, val heard:String="", val said:String="", val level:Float=0f, val error:String?=null, val notice:String?=null) {
     val on get()=phase!=Phase.Off
 }
 
@@ -30,6 +31,14 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
     private var chat:ChatViewModel?=null
     @Volatile private var generating=false
     private var transcribing=false
+    /** Ce que Minot vient de dire, pour reconnaître sa propre voix dans le micro. */
+    private var recent=""
+    private var cut=false
+    /** Après un écho avéré, le micro reste fermé pendant que Minot parle, jusqu’à la fin de l’appel. */
+    private var deaf=false
+    private var suspects=0
+    private var asked=0L
+    private val stats get()=app.calls
     private var focus:AudioFocusRequest?=null
 
     fun mouth()=speaker.mouth()
@@ -40,6 +49,8 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
         if(session?.isActive==true) return
         chat=chatModel
         listener.reset()
+        recent="";cut=false;deaf=false;suspects=0;asked=0L
+        stats.reset()
         mutable.value=CallState(Phase.Preparing)
         session=viewModelScope.launch {
             try {
@@ -52,17 +63,24 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
                 launch { speak(chatModel) }
                 launch { chatModel.state.map { it.ask }.distinctUntilChanged().collect { if(it?.oral==true) speaker.say("Je peux chercher sur Internet. Tu es d’accord ?") } }
                 launch { chatModel.state.map { it.error }.distinctUntilChanged().collect { if(it!=null) speaker.say(it) } }
-                launch { speaker.speaking.collect { settle() } }
+                launch { speaker.speaking.collect { on ->
+                    if(on && asked>0L) { stats.firstSound+=SystemClock.elapsedRealtime()-asked; asked=0L }
+                    settle()
+                } }
                 phase(Phase.Listening)
                 var frames=0
                 Ear(app).frames(call=true).collect { frame ->
                     if(mutable.value.phase==Phase.Muted) return@collect
                     val answering=speaker.speaking.value
-                    if(answering && !app.settings.options.value.bargeIn) { listener.reset(); return@collect }
+                    if(answering && (deaf || !app.settings.options.value.bargeIn)) { listener.reset(); return@collect }
                     val before=listener.talking
                     val sound=listener.push(frame,strict=answering)
                     if(++frames%3==0) mutable.update { it.copy(level=(frame.level*9f).coerceAtMost(1f)) }
-                    if(!before && listener.talking) { interrupt(); phase(Phase.Hearing) }
+                    if(!before && listener.talking) {
+                        cut=answering
+                        if(answering) stats.interruptions++
+                        interrupt(); phase(Phase.Hearing)
+                    }
                     if(sound!=null) answer(sound,dictation)
                 }
             } catch(e:CancellationException) { throw e }
@@ -76,9 +94,9 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
         var turn=0L
         chat.stream.collect { part ->
             if(!generating || part.turn!=chat.oralTurn) return@collect
-            if(part.turn!=turn) { turn=part.turn; phrases=Phrases() }
+            if(part.turn!=turn) { turn=part.turn; phrases=Phrases(); recent="" }
             val ready=if(part.text==null) phrases.finish() else phrases.add(part.text)
-            ready.forEach { text -> mutable.update { it.copy(said=text) }; speaker.say(text) }
+            ready.forEach { text -> mutable.update { it.copy(said=text) }; recent=(recent+" "+text).takeLast(600); speaker.say(text) }
             if(part.text==null) { generating=false; settle() }
         }
     }
@@ -89,10 +107,24 @@ class CallViewModel(application: Application) : AndroidViewModel(application) {
         phase(Phase.Thinking)
         task=viewModelScope.launch {
             val chat=chat ?: return@launch
+            val began=SystemClock.elapsedRealtime()
             val words=try { app.whisper.transcribe(dictation,sound) }
                 catch(e:CancellationException) { throw e }
                 catch(e:Exception) { mutable.update { it.copy(error=e.message) }; "" }
             transcribing=false
+            if(cut) {
+                cut=false
+                val heard=echo(words,recent)
+                if(heard) stats.echoes++
+                // Un bruit isolé arrive. Deux coupures vides de suite sont sans doute un écho mal transcrit.
+                suspects=if(words.isBlank()) suspects+1 else 0
+                if(heard || suspects>=2) {
+                    deaf=true
+                    mutable.update { it.copy(notice="J’entends ma propre voix : je garde le micro fermé quand je parle. Touche-moi pour m’interrompre.") }
+                    settle(); return@launch
+                }
+            }
+            if(words.isNotBlank()) { stats.turns++; stats.transcribe+=SystemClock.elapsedRealtime()-began; asked=began }
             if(words.isBlank()) { settle(); return@launch }
             mutable.update { it.copy(heard=words,said="") }
             when(command(words)) {

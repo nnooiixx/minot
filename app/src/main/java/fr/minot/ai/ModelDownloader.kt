@@ -33,7 +33,9 @@ data class ModelDownloadProgress(
         }
 }
 
-private class IntegrityException(message: String) : IOException(message)
+/** Réessayer ne servirait à rien : licence, place, fichier invalide. Les autres erreurs sont des coupures passagères. */
+open class DownloadRefused(message: String) : IOException(message)
+private class IntegrityException(message: String) : DownloadRefused(message)
 
 /** Le jeton n’est transmis qu’à Hugging Face, jamais au serveur de fichiers vers lequel il redirige. */
 internal fun mayReceiveToken(url: URL) = url.protocol == "https" && url.host == "huggingface.co" && url.port in setOf(-1, 443)
@@ -83,7 +85,7 @@ class ModelDownloader(private val token: () -> String? = { null }) {
         val availableSpace = destination.parentFile?.usableSpace ?: 0L
         val requiredSpace = model.sizeBytes - offset
         if (availableSpace > 0L && availableSpace < requiredSpace) {
-            throw IOException("Espace insuffisant : $requiredSpace octets requis")
+            throw DownloadRefused("Espace insuffisant : libère au moins ${(requiredSpace - availableSpace) / 1_000_000 + 1} Mo.")
         }
         if (offset == 0L) {
             partial.delete()
@@ -92,8 +94,13 @@ class ModelDownloader(private val token: () -> String? = { null }) {
         try {
             val status = connection.responseCode
             if (model.gated && status in setOf(401, 403)) {
-                throw IOException("Accepte la licence de ce modèle sur huggingface.co, puis ajoute ton jeton dans Réglages.")
+                throw DownloadRefused("Accepte la licence de ce modèle sur huggingface.co, puis ajoute ton jeton dans Réglages.")
             }
+            if (status == 416) {
+                partial.delete()
+                throw IOException("Reprise refusée. Le téléchargement recommence.")
+            }
+            if (status in 400..499 && status !in setOf(408, 425, 429)) throw DownloadRefused("Téléchargement refusé : HTTP $status")
             if (status !in 200..299) {
                 throw IOException("Téléchargement refusé : HTTP $status")
             }

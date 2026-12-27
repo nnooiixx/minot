@@ -5,8 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.minot.MinotApplication
 import fr.minot.ai.AiModel
-import fr.minot.ai.ModelDownloader
-import fr.minot.memory.Secrets
+import fr.minot.ai.Transfer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +26,8 @@ data class ModelUiState(
     val downloadedBytes: Long = 0L,
     val progress: Int = 0,
     val error: String? = null,
+    /** Attend le retour du réseau. */
+    val waiting: Boolean = false,
 )
 
 data class CatalogUiState(
@@ -38,18 +39,17 @@ data class CatalogUiState(
 class ModelsViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MinotApplication
     private val manager = app.modelManager
-    private val downloader = ModelDownloader { app.secrets.get(Secrets.HUGGING_FACE) }
-    private val downloadJobs = mutableMapOf<String, Job>()
+    private val downloads = app.downloads
     private var catalogJob: Job? = null
     private val mutableStates = MutableStateFlow<Map<String, ModelUiState>>(emptyMap())
     private val mutableCatalogState = MutableStateFlow(CatalogUiState())
 
-    val states = combine(manager.modelsState, mutableStates) { models, localStates ->
+    val states = combine(manager.modelsState, mutableStates, downloads.state) { models, localStates, transfers ->
         models.map { model ->
-            localStates[model.id]?.copy(
+            (localStates[model.id]?.copy(
                 model = model,
                 selected = manager.isSelected(model),
-            ) ?: initialState(model)
+            ) ?: initialState(model)).with(transfers[model.id])
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -64,9 +64,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         mutableStates.update { current ->
             val updated = current.toMutableMap()
             manager.models.forEach { model ->
-                if (updated[model.id]?.downloading != true) {
-                    updated[model.id] = initialState(model)
-                }
+                updated[model.id] = initialState(model)
             }
             updated
         }
@@ -110,66 +108,12 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun download(model: AiModel) {
-        if (downloadJobs[model.id]?.isActive == true) {
-            return
-        }
-        val job = viewModelScope.launch {
-            update(model.id) {
-                it.copy(downloading = true, error = null)
-            }
-            try {
-                var lastPercent = -1
-                downloader.download(model, manager.file(model)) transfer@{ progress ->
-                    if (progress.percent == lastPercent) return@transfer
-                    lastPercent = progress.percent
-                    update(model.id) {
-                        it.copy(
-                            downloadedBytes = progress.downloadedBytes,
-                            progress = progress.percent,
-                        )
-                    }
-                }
-                update(model.id) {
-                    it.copy(
-                        downloaded = true,
-                        downloading = false,
-                        downloadedBytes = model.sizeBytes,
-                        progress = 100,
-                        error = null,
-                    )
-                }
-            } catch (error: CancellationException) {
-                update(model.id) {
-                    it.copy(downloading = false, error = null, downloadedBytes=manager.partialSize(model), progress=progressFor(model,manager.partialSize(model)))
-                }
-                throw error
-            } catch (error: Exception) {
-                val partial = manager.partialSize(model)
-                update(model.id) {
-                    it.copy(
-                        downloading = false,
-                        downloadedBytes = partial,
-                        progress = progressFor(model, partial),
-                        error = error.message ?: "Téléchargement impossible",
-                    )
-                }
-            }
-        }
-        downloadJobs[model.id] = job
-        job.invokeOnCompletion {
-            if (downloadJobs[model.id] === job) {
-                downloadJobs.remove(model.id)
-            }
-        }
-    }
-
-    fun cancel(model: AiModel) {
-        downloadJobs[model.id]?.cancel()
-    }
+    fun download(model: AiModel) = downloads.start(model)
+    fun cancel(model: AiModel) = downloads.pause(model.id)
 
     fun delete(model: AiModel) {
-        if (downloadJobs[model.id]?.isActive == true) return
+        if (downloads.state.value[model.id]?.running == true) return
+        downloads.forget(model.id)
         viewModelScope.launch(Dispatchers.IO) {
             manager.file(model).delete()
             File(manager.file(model).path + ".part").delete()
@@ -183,6 +127,13 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
         }
+    }
+
+    private fun ModelUiState.with(transfer: Transfer?): ModelUiState = when {
+        transfer == null -> this
+        transfer.done -> copy(downloaded = true, downloading = false, downloadedBytes = model.sizeBytes, progress = 100, error = null)
+        else -> copy(downloading = transfer.running, downloadedBytes = transfer.bytes, progress = progressFor(model, transfer.bytes),
+            error = transfer.error, waiting = transfer.waiting)
     }
 
     private fun initialState(model: AiModel): ModelUiState {

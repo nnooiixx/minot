@@ -58,6 +58,7 @@ fun CallScreen(state: CallState, ask: WebAsk?, mouth: () -> Float, tap: () -> Un
             if (state.said.isNotBlank()) Text(state.said, style = fonts.bodyLarge, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
             state.error?.let { Text(it, style = fonts.bodyMedium, color = colors.error, textAlign = TextAlign.Center) }
         }
+        state.notice?.let { Text(it, style = fonts.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center) }
         ask?.let { WebConsent(it, answer) }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(38.dp)) {

@@ -64,6 +64,14 @@ class History(private val vault: Vault, private val scope: CoroutineScope, io: C
         if (!thread.private) scope.launch(disk) { vault.delete("t-${thread.id}"); keys.forEach(vault::delete) }
     }
 
+    /** Reprend une discussion d’une sauvegarde, sauf si celle du téléphone est plus récente. */
+    fun restore(thread: ThreadData): Boolean {
+        if (thread.messages.isEmpty() || library.value.threads.any { it.id == thread.id && it.updated >= thread.updated }) return false
+        removed -= thread.id
+        save(thread)
+        return true
+    }
+
     fun deleteAll() { library.value.threads.forEach(::delete) }
 
     suspend fun store(content: ByteArray, private: Boolean): String {

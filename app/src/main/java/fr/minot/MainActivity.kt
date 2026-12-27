@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState==null) { incoming=read(intent); publishShortcuts(this) }
+        (application as MinotApplication).downloads.resume()
         setContent { MinotApp(incoming,::smooth) { incoming=null } }
     }
 

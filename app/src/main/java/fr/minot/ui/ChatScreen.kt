@@ -257,7 +257,7 @@ private fun SetupModel(item:ModelUiState,browse:()->Unit,transfer:()->Unit) {
             Pixel(item.model.picture(),Modifier.size(45.dp))
             Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
                 Text(item.model.name,style=fonts.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(if(item.downloading)formatBytes(item.downloadedBytes)+" / "+formatBytes(item.model.sizeBytes)
+                Text(if(item.waiting)"En attente du réseau" else if(item.downloading)formatBytes(item.downloadedBytes)+" / "+formatBytes(item.model.sizeBytes)
                     else "Choisir un autre modèle",style=fonts.bodyMedium,color=colors.onSurfaceVariant)
             }
             Mark(Glyph.NEXT,colors.onSurfaceVariant,18.dp)

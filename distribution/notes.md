@@ -1,10 +1,8 @@
-Minot devient plus rapide, parle, se souvient et comprend les images. Pour Android 7 et versions ultérieures, en ARM64 et x86_64.
+Minot 0.6.1 rend la version 0.6 plus fiable au quotidien.
 
-- **Vitesse** — Accélération GPU avec retour automatique au CPU. Modèles NPU pour Snapdragon 8 Elite et 8 Elite Gen 5. Moteurs gardés en mémoire, préparation anticipée et adaptation à la température et à la batterie. Mesure ton téléphone dans **Réglages → Performances**.
-- **Conversation vocale** — Mains libres : Minot détecte tes silences, répond à voix haute pendant qu’il rédige et s’arrête quand tu l’interromps. Choisis parmi les voix françaises de ton téléphone.
-- **Mémoire** — Discussions conservées et chiffrées sur le téléphone, recherche, résumés automatiques et préférences. Le mode privé ne garde rien.
-- **Web** — Minot propose une recherche quand elle paraît utile. Plusieurs moteurs se relaient, les PDF sont lus, et les sources affichent leur icône et leur date quand elles sont disponibles.
-- **Photos et documents** — Appareil photo, images, captures, PDF, Word et texte, avec lecture du texte sur le téléphone. Les modèles marqués « Voit les images » comprennent aussi leur contenu.
-- **Interface** — Mascotte expressive, noir AMOLED, vibrations discrètes, tableaux, blocs de code, widget et raccourcis.
+- **Téléchargements en arrière-plan** — Quitte Minot ou éteins l’écran : le modèle continue de se télécharger, avec une notification de progression. Après une coupure, la reprise est automatique. Un téléchargement commencé en Wi-Fi attend le Wi-Fi.
+- **Sauvegarde chiffrée** — Dans **Mémoire → Sauvegarde**, enregistre tes discussions, photos, documents, souvenirs et réglages dans un fichier protégé par mot de passe, puis restaure-le sur un autre téléphone. Les modèles et les jetons n’y sont pas.
+- **Voix** — Si Minot entend sa propre voix, il s’en rend compte et ferme le micro pendant qu’il parle.
+- **Rapport technique** — **Réglages → Performances → Partager un rapport** résume la vitesse, la puce, la température et la voix. Il ne contient aucune discussion.
 
-**Limites connues** — La vitesse dépend du téléphone et du modèle. DuckDuckGo peut refuser des recherches : Minot essaie alors ses autres versions puis Wikipédia. Une clé Brave Search personnelle est facultative. Les réponses d’un modèle local peuvent contenir des erreurs, même avec des sources.
+**Limites connues** — La vitesse, le GPU, le NPU, le micro et la caméra dépendent du téléphone et restent à confirmer sur de vrais appareils. Android limite les téléchargements en arrière-plan à six heures par jour.

@@ -41,7 +41,7 @@ internal fun AiModel.headline() = when {
 @Composable
 fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)->Unit,
                detail:String?,show:(String?)->Unit,busy:Boolean,onUse:(ModelUiState)->Unit,
-               onRemove:(ModelUiState)->Unit,back:()->Unit) {
+               onRemove:(ModelUiState)->Unit,fetch:(AiModel)->Unit=vm::download,back:()->Unit) {
     val sync by vm.catalogState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val list=rememberLazyListState()
@@ -103,7 +103,7 @@ fun ModelsPage(vm:ModelsViewModel,items:List<ModelUiState>,tab:Int,switch:(Int)-
     val chosen=items.firstOrNull{it.model.id==detail}
     if(detail!=null && chosen==null && items.isNotEmpty()) LaunchedEffect(detail) { show(null) }
     if(chosen!=null) ModelDetail(chosen,busy,{show(null)},{onUse(chosen)},
-        {vm.download(chosen.model)},{vm.cancel(chosen.model)},{onRemove(chosen);show(null)})
+        {fetch(chosen.model)},{vm.cancel(chosen.model)},{onRemove(chosen);show(null)})
 }
 
 @Composable
@@ -117,6 +117,7 @@ private fun ModelRow(item:ModelUiState,open:()->Unit,pause:()->Unit) {
             Text(m.name,style=fonts.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
             val status=when {
+                item.waiting -> "En attente du réseau · "+item.progress+" %"
                 item.downloading -> item.progress.toString()+" %"
                 item.downloaded && item.selected -> "Actif"
                 item.downloaded -> "Installé"
@@ -170,6 +171,7 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
                 item.downloading -> {
                     Meter(item.progress)
                     Text(formatBytes(item.downloadedBytes)+" / "+formatBytes(m.sizeBytes)+" · "+item.progress+" %",style=fonts.bodyMedium)
+                    Text(if(item.waiting)"En attente du réseau. La reprise est automatique." else "Tu peux quitter Minot, le téléchargement continue.",style=fonts.bodySmall,color=colors.onSurfaceVariant)
                     Primary("Mettre en pause",Glyph.PAUSE,click=pause)
                 }
                 item.downloaded -> Primary(if(isVoice)"Utiliser pour la dictée" else "Discuter avec ce modèle",enabled=!busy,click=use)

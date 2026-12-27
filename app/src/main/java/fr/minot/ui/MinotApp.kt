@@ -92,6 +92,15 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
     val microphone=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if(allowed && dictation?.downloaded==true) call.start(chat,dictation.model) else call.denied()
     }
+    // La notification de progression est un confort : le téléchargement démarre même si elle est refusée.
+    val notices=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    fun fetch(model:fr.minot.ai.AiModel) {
+        models.download(model)
+        if(android.os.Build.VERSION.SDK_INT>=33 && !prefs.getBoolean("notices",false)) {
+            prefs.edit { putBoolean("notices",true) }
+            notices.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     fun talk() {
         when {
             active?.downloaded!=true -> browse(0)
@@ -160,7 +169,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                     ) { screen ->
                         when(screen) {
                             Page.Welcome -> Welcome(active, {
-                                if(active!=null && !active.downloaded && !active.downloading) models.download(active.model)
+                                if(active!=null && !active.downloaded && !active.downloading) fetch(active.model)
                                 home()
                             }, {browse(0)}, ::home)
                             Page.Chat -> ChatPage(
@@ -168,7 +177,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                 drafts[id].orEmpty(),{call.dismiss();drafts[id]=it},online,{online=it},
                                 ChatRoutes({ scope.launch { drawer.open() } }, {changeThread(null)},
                                     {browse(0)},{browse(3)}, {browse(1,dictation?.model?.id)},
-                                    {active?.let { if(it.downloading) models.cancel(it.model) else models.download(it.model) } },
+                                    {active?.let { if(it.downloading) models.cancel(it.model) else fetch(it.model) } },
                                     {page=Page.Camera},::talk)
                             )
                             Page.Models -> ModelsPage(models,catalog,tab,{tab=it},detail,{detail=it},busy,
@@ -179,7 +188,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                 },onRemove={ item ->
                                     if(item.model.id==chatState.loaded) chat.unload()
                                     models.delete(item.model)
-                                }, back=::home)
+                                },fetch=::fetch,back=::home)
                             Page.Settings -> SettingsPage(app,call,catalog,SettingsRoutes({page=Page.Memory},{page=Page.Bench},{browse(2)},updates::checkNow,
                                 if(chatState.loaded!=null && !busy) chat::unload else null,::home))
                             Page.Memory -> MemoryPage(app,chatState.recent.size,busy,chat::deleteAll,::home)

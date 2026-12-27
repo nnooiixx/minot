@@ -104,9 +104,25 @@ fun BenchPage(model: AiModel?, busy: Boolean, back: () -> Unit) {
             state.note?.let { Text(it, style = fonts.bodyMedium, color = colors.error) }
             if (state.running == null) Primary("Lancer le test", Glyph.GAUGE, model != null && !busy) { model?.let(vm::run) }
             else Primary("Arrêter après cette mesure", Glyph.STOP) { vm.stop() }
+            HorizontalDivider(color = colors.outlineVariant)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            OptionRow(Glyph.COPY, "Partager un rapport technique", "Vitesse, puce, température et voix. Aucune discussion.") { shareText(context, report(app, model, state.results)) }
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** Uniquement des mesures : ni message, ni souvenir, ni nom de fichier. */
+internal fun report(app: MinotApplication, model: AiModel?, results: List<BenchResult>): String = buildString {
+    val vitals = app.care.vitals.value
+    val memory = android.app.ActivityManager.MemoryInfo().also { app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
+    appendLine("Rapport Minot ${fr.minot.BuildConfig.VERSION_NAME}")
+    appendLine("Téléphone : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, puce ${deviceSoc() ?: "inconnue"}, ${memory.totalMem / 1_000_000_000} Go de mémoire")
+    appendLine("État : température ${vitals.thermal}/6, batterie ${vitals.battery} %${if (vitals.charging) " en charge" else ""}")
+    appendLine("Modèle : ${model?.name ?: "aucun"}, moteur ${app.engine.status.value.accelerator?.label ?: "non chargé"}")
+    model?.let { m -> app.accelerators.blocked(m.id).takeIf { it.isNotEmpty() }?.let { appendLine("Moteurs écartés : " + it.joinToString { a -> a.label }) } }
+    results.forEach { r -> appendLine("${r.accelerator.label} : " + (r.error ?: String.format(Locale.FRANCE, "lecture %.0f tok/s, génération %.1f tok/s, première réponse %.2f s, chargement %.2f s", r.prefill, r.decode, r.firstToken, r.load))) }
+    append("Dernière conversation vocale : ${app.calls}")
 }
 
 @Composable
