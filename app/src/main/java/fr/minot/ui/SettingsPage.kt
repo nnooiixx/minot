@@ -117,7 +117,7 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                         Panel {
                             OptionRow(Glyph.REFRESH, "Vérifier les mises à jour", "Minot " + BuildConfig.VERSION_NAME, go.update)
                             Rule()
-                            Toggle("Proposer aussi les bêtas", "Versions de test, installées à côté de celle-ci", options.betas) { on -> app.settings.update { it.copy(betas = on) } }
+                            Toggle("Proposer aussi les bêtas", "Versions de test. Tes données et tes modèles restent en place", options.betas) { on -> app.settings.update { it.copy(betas = on) } }
                             Rule()
                             OptionRow(Glyph.TURN, "Revoir la présentation", null, go.intro)
                         }

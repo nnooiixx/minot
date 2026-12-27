@@ -47,7 +47,14 @@ class ComfortTest {
 
     @Test fun betasAreOfferedOnlyOnRequest() {
         // Actif d’office dans une bêta, inactif dans la version stable.
-        assertEquals(fr.minot.BuildConfig.APPLICATION_ID.contains(".test"), app.settings.options.value.betas)
+        assertEquals("-beta" in fr.minot.BuildConfig.VERSION_NAME, app.settings.options.value.betas)
+        // Une bêta et la stable sont la même application : la stable du même numéro passe après.
+        assertEquals("fr.minot", fr.minot.BuildConfig.APPLICATION_ID)
+        assertTrue(fr.minot.BuildConfig.VERSION_CODE % 100 == 99 || "-beta" in fr.minot.BuildConfig.VERSION_NAME)
+        // Passer de la stable à une bêta garde les réglages et propose les bêtas suivantes, sauf refus ensuite.
+        app.settings.preferences.edit().clear().putBoolean("betas", false).putBoolean("think", true).commit()
+        fr.minot.Settings(app, beta = true).let { assertTrue(it.options.value.betas && it.options.value.think); it.update { o -> o.copy(betas = false) } }
+        assertFalse(fr.minot.Settings(app, beta = true).options.value.betas)
         fun release(tag: String, beta: Boolean, draft: Boolean = false, apk: Boolean = true) = """{"tag_name":"$tag","draft":$draft,"prerelease":$beta,"assets":[${if (apk) """{"name":"$tag.apk","size":5,"browser_download_url":"https://github.com/x","digest":"sha256:${"a".repeat(64)}"}""" else ""}]}"""
         val source = fr.minot.update.AppUpdateRepository()
         fun newest(vararg all: String) = source.newest(org.json.JSONArray("[${all.joinToString()}]"))

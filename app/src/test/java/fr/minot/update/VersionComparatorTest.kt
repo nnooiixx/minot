@@ -25,6 +25,14 @@ class VersionComparatorTest {
     }
 
     @Test
+    fun aBetaSeesTheNextOneThenTheStable() {
+        assertFalse(VersionComparator.isNewer("v0.11.1-beta.1", "0.11.1-beta.1"))
+        assertTrue(VersionComparator.isNewer("v0.11.1-beta.2", "0.11.1-beta.1"))
+        assertTrue(VersionComparator.isNewer("v0.12.0-beta.1", "0.11.1-beta.9"))
+        assertTrue(VersionComparator.isNewer("v0.11.1", "0.11.1-beta.9"))
+    }
+
+    @Test
     fun rejectsInvalidTags() {
         assertFalse(VersionComparator.isNewer("latest", "0.3.0"))
         assertFalse(VersionComparator.isNewer("v1.0", "0.3.0"))

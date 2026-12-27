@@ -33,7 +33,7 @@ Si plusieurs APK sont présents sans asset nommé `minot-app.apk`, Minot n’en 
 - Un `FileProvider` limité au sous-dossier `updates/` transmet l’APK au système.
 - **Android affiche sa propre confirmation avant l’installation. Minot ne peut pas installer silencieusement.**
 
-L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. Les versions de test utilisent leur propre identifiant Android et s’installent à côté de la version stable. Elle ne partage ni les données ni les modèles de ces installations.
+L’APK de mise à jour doit être signé avec la même clé que l’application installée. Une APK signée avec une autre clé sera refusée par Android ; dans ce cas, conserve les données importantes avant toute réinstallation. Bêtas et version stable partagent l’identifiant `fr.minot` et la même clé : chacune met à jour la précédente et garde les discussions, les réglages et les modèles. Android refuse le retour à une version antérieure sans désinstallation.
 
 ## Limites et confidentialité
 
@@ -51,9 +51,9 @@ L’APK de mise à jour doit être signé avec la même clé que l’application
 
 ## Bêtas automatiques
 
-Chaque changement de `distribution/version.txt`, sur `minot-web-050` ou sur la branche de développement, déclenche [`beta.yml`](../.github/workflows/beta.yml). Le workflow lance les tests, compile l’APK, le signe avec une clé jetable et publie la préversion `vX.Y.Z-beta.N` avec le contenu de `distribution/notes.md`. Une version qui possède déjà une bêta n’est pas republiée. Si la publication échoue, le correctif suivant dans `app/` la relance.
+Chaque changement de `distribution/version.txt`, sur `minot-web-050` ou sur la branche de développement, déclenche [`beta.yml`](../.github/workflows/beta.yml). Le workflow lance les tests, compile l’APK, le signe avec la clé de Minot et publie la préversion `vX.Y.Z-beta.N` avec le contenu de `distribution/notes.md`. Une version qui possède déjà une bêta n’est pas republiée. Si la publication échoue, le correctif suivant dans `app/` la relance.
 
-Une bêta possède son propre identifiant : elle s’installe à côté de la version stable et des autres bêtas, sans partager leurs données. À partir de la version 0.8, le réglage **Proposer aussi les bêtas** les ajoute à la mise à jour intégrée. Il est actif par défaut dans les bêtas et inactif dans la version stable. Minot lit alors `releases?per_page=30` et retient la version la plus haute ; à numéro égal, la stable l’emporte. Une version antérieure à la 0.8 ne voit que les versions stables.
+Une bêta remplace la version installée. Son code de version vaut `base × 100 + N`, et celui de la stable `base × 100 + 99` : augmente la base dans `app/build.gradle.kts` à chaque version. Avant de publier, le workflow vérifie l’identifiant, le certificat et que le code dépasse celui de la stable et de la bêta précédentes. Les bêtas antérieures à la 0.11.1 avaient chacune leur identifiant et une clé jetable : elles ne peuvent pas être mises à jour. À partir de la version 0.8, le réglage **Proposer aussi les bêtas** les ajoute à la mise à jour intégrée. Il s’active en installant une bêta et inactif dans la version stable. Minot lit alors `releases?per_page=30` et retient la version la plus haute ; à numéro égal, la stable l’emporte. Une version antérieure à la 0.8 ne voit que les versions stables.
 
 ## Publier une version stable depuis GitHub
 

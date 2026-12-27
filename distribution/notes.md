@@ -1,4 +1,9 @@
-Minot 0.11.0 sait chercher sur Internet tout seul, et le modèle 128k voit les photos.
+**Les mises à jour remplacent enfin Minot.** À partir de cette bêta, une seule application : chaque nouvelle version garde tes discussions, ta mémoire, tes réglages et tes modèles.
+
+- **Si tu as Minot 0.5 à 0.8.1 (stable)** — Cette bêta le met à jour directement et garde tout.
+- **Si tu utilisais une ancienne bêta** — Elle reste à part une dernière fois. Dans l’ancienne, Réglages, Mémoire et données, crée une sauvegarde ; restaure-la dans la nouvelle. Le modèle est à télécharger une dernière fois. Désinstalle ensuite les anciennes bêtas pour libérer leur place.
+
+Aussi dans cette bêta, depuis la 0.11.0 :
 
 - **Minot décide quand chercher** — Actualité, loi, prix, horaires, météo : il vérifie en ligne au lieu de répondre « je ne sais pas ». Il choisit les bons mots et comprend la suite de la discussion.
 - **Nouvelle recherche** — Des résultats récents et utiles, en une seconde environ. Wikipédia ne sert plus que de dernier recours.

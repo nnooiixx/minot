@@ -180,6 +180,7 @@ class ScreensTest {
     @Test fun betaDialog() {
         val beta = fr.minot.update.AppRelease("v0.8.1-beta.1", "Minot 0.8.1 bêta 1", "Quelques corrections.", "https://github.com/", fr.minot.update.UpdateAsset("Minot-0.8.1-beta.1.apk", "https://github.com/x", 62_000_000, "a"), true)
         rule.setContent { Frame { AppUpdateDialog(AppUpdateUiState(UpdateStatus.AVAILABLE, "0.8.0", beta, showDialog = true), {}, {}, {}, {}) } }
+        rule.onNodeWithText("Tes discussions, ta mémoire et tes modèles restent en place.", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Installer la bêta").assertIsDisplayed(); shot("mise-a-jour-beta", "Installer la bêta")
     }
     @Test fun privateShortcut() {

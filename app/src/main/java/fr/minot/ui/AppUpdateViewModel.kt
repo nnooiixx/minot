@@ -124,8 +124,6 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 installer.install(destination)
-                // Une bêta ne remplace pas cette version : inutile de la reproposer à chaque ouverture.
-                if (release.beta) preferences.edit { putString(KEY_DISMISSED_VERSION, release.tagName) }
                 mutableState.update {
                     it.copy(
                         status = UpdateStatus.AVAILABLE,

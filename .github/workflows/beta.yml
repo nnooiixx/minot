@@ -1,6 +1,6 @@
 name: Minot • Publier une bêta à chaque version
 # Une version = une bêta. Change distribution/version.txt et distribution/notes.md : le reste est automatique.
-# La version stable garde son propre circuit, signé avec la clé privée (docs/UPDATES.md).
+# Bêtas et version stable partagent l’identifiant fr.minot et la même clé : une mise à jour garde les discussions et les modèles.
 on:
   push:
     branches: [minot-web-050, claude/fervent-gates-chbyto]
@@ -21,6 +21,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       title: ${{ steps.version.outputs.title }}
       apk: ${{ steps.version.outputs.apk }}
+      name: ${{ steps.version.outputs.name }}
     defaults:
       run:
         shell: bash
@@ -49,7 +50,8 @@ jobs:
             echo "tag=v$version-beta.$n"
             echo "title=Minot $version bêta $n"
             echo "apk=Minot-$version-beta.$n.apk"
-            echo "suffix=.test.v${version//./}b$n"
+            echo "number=$n"
+            echo "name=$version-beta.$n"
           } >> "$GITHUB_OUTPUT"
 
       - name: Préparer Android et Java 17
@@ -75,45 +77,93 @@ jobs:
           # Seul un refus temporaire du dépôt de bibliothèques est réessayé. Un test en échec arrête tout.
           for attempt in 1 2 3 4; do
             if bash ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :app:testDebugUnitTest :app:assembleRelease \
-              -Pminot.suffix="${{ steps.version.outputs.suffix }}" -Pminot.label="${{ steps.version.outputs.title }}" 2>&1 | tee "$RUNNER_TEMP/build.log"
+              -Pminot.beta="${{ steps.version.outputs.number }}" 2>&1 | tee "$RUNNER_TEMP/build.log"
             then exit 0; fi
             if [[ "$attempt" == 4 ]] || ! grep -qE 'Received status code (429|50[0-9]) from server' "$RUNNER_TEMP/build.log"; then exit 1; fi
             echo "Bibliothèque momentanément indisponible : nouvel essai dans $((attempt * 60)) s."
             sleep $((attempt * 60))
           done
 
-      - name: Signer avec une clé de test et vérifier
+      - name: Préparer le paquet à signer
         if: steps.version.outputs.tag
-        env:
-          APK: ${{ steps.version.outputs.apk }}
-          SUFFIX: ${{ steps.version.outputs.suffix }}
-          TITLE: ${{ steps.version.outputs.title }}
         run: |
           set -euo pipefail
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          # Clé jetable : chaque bêta a son propre identifiant et ne remplace jamais une autre installation.
-          keytool -genkeypair -keystore "$RUNNER_TEMP/beta.p12" -storetype PKCS12 -storepass android -alias beta \
-            -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Minot Beta"
           mkdir dist
-          "$tools/apksigner" sign --ks "$RUNNER_TEMP/beta.p12" --ks-pass pass:android --ks-key-alias beta \
-            --out "dist/$APK" app/build/outputs/apk/release/app-release-unsigned.apk
-          "$tools/apksigner" verify --verbose "dist/$APK"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk dist/unsigned.apk
+          cp distribution/notes.md distribution/certificate.sha256 dist/
+
+      - name: Transmettre le paquet
+        if: steps.version.outputs.tag
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minot-beta-unsigned
+          path: dist/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  # La clé n’existe que dans cette étape, qui n’exécute aucun code du projet et ne peut pas écrire dans le dépôt.
+  sign:
+    needs: build
+    if: needs.build.outputs.tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Signer et vérifier que cette bêta met à jour Minot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK: ${{ needs.build.outputs.apk }}
+          NAME: ${{ needs.build.outputs.name }}
+          KEYSTORE: ${{ secrets.MINOT_KEYSTORE }}
+          PASSWORD: ${{ secrets.MINOT_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/minot.p12"; pass="$RUNNER_TEMP/pass"
+          trap 'rm -f "$key" "$pass"' EXIT
+          printf %s "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$key"
+          printf %s "$PASSWORD" | tr -d '\r\n' > "$pass"
+          gh run download "$GITHUB_RUN_ID" --name minot-beta-unsigned --dir input
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir dist
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias minot --ks-pass "file:$pass" \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --out "dist/$APK" input/unsigned.apk
+          "$tools/apksigner" verify --verbose --print-certs "dist/$APK" | tee verify.log
+          fingerprint=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' verify.log)
+          if [[ "$fingerprint" != "$(cat input/certificate.sha256)" ]]; then echo "::error::Cette clé n’est pas celle de Minot : Android refuserait la mise à jour."; exit 1; fi
+          "$tools/aapt2" dump badging "dist/$APK" > version.log
+          grep '^package: ' version.log | grep -F "name='fr.minot'" | grep -F "versionName='$NAME'"
+          if grep '^application-debuggable' version.log; then exit 1; fi
           "$tools/zipalign" -c -P 16 4 "dist/$APK"
-          "$tools/aapt2" dump badging "dist/$APK" > "$RUNNER_TEMP/package.txt"
-          grep "^package: " "$RUNNER_TEMP/package.txt" | grep -F "name='fr.minot$SUFFIX'" | grep -F "versionName='$(cat distribution/version.txt)'"
-          grep -F "application-label:'$TITLE'" "$RUNNER_TEMP/package.txt"
-          if grep '^application-debuggable' "$RUNNER_TEMP/package.txt"; then exit 1; fi
-          unzip -Z1 "dist/$APK" > "$RUNNER_TEMP/files.txt"
-          for abi in arm64-v8a x86_64; do grep -Fx "lib/$abi/libminot_whisper.so" "$RUNNER_TEMP/files.txt"; done
+          unzip -Z1 "dist/$APK" > files.txt
+          for abi in arm64-v8a x86_64; do grep -Fx "lib/$abi/libminot_whisper.so" files.txt; done
+          # Android refuse un code de version inférieur : il doit dépasser celui de la stable et de la dernière bêta de fr.minot.
+          code() { "$tools/aapt2" dump badging "$1" | sed -n "s/^package: name='fr.minot' versionCode='\([0-9]*\)'.*/\1/p"; }
+          gh release download --pattern minot-app.apk --output stable.apk
+          previous=$(gh api "repos/$GH_REPO/releases?per_page=30" --jq '[.[] | select(.prerelease and (.draft | not))][0].tag_name // empty')
+          if [[ -n "$previous" ]]; then gh release download "$previous" --pattern '*.apk' --output previous.apk; fi
+          new=$(code "dist/$APK")
+          for old in stable.apk previous.apk; do
+            if [[ -f "$old" ]]; then
+              # Avant la 0.11.1, une bêta avait son propre identifiant : elle ne compte pas.
+              was=$(code "$old"); echo "$old : ${was:-autre application}, nouvelle bêta : $new"
+              test "$new" -gt "${was:-0}"
+            fi
+          done
           {
-            echo "**Version de test.** Télécharge **$APK** et ouvre-le. « $TITLE » s’installe à côté des autres versions de Minot et ne reprend pas leurs données."
+            echo "**Version de test.** Télécharge **$APK** et ouvre-le. Elle met à jour Minot : tes discussions et tes modèles restent en place."
             echo
-            cat distribution/notes.md
+            cat input/notes.md
             printf '\nSHA-256 : `%s`\n' "$(sha256sum "dist/$APK" | cut -d' ' -f1)"
           } > dist/notes.md
 
-      - name: Transmettre l’APK
-        if: steps.version.outputs.tag
+      - name: Transmettre l’APK signé
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: minot-beta
@@ -124,7 +174,7 @@ jobs:
 
   # Seule cette étape peut écrire dans le dépôt, et elle n’exécute aucun code du projet.
   publish:
-    needs: build
+    needs: [build, sign]
     if: needs.build.outputs.tag
     runs-on: ubuntu-24.04
     timeout-minutes: 10

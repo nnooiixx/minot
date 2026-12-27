@@ -74,7 +74,7 @@ fun AppUpdateDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (release.beta) Text(
-                                "Cette bêta s’installe à côté de Minot, avec ses propres données. Pour retrouver tes discussions, crée une sauvegarde dans Mémoire, puis restaure-la dans la bêta.",
+                                "Elle remplace la version installée. Tes discussions, ta mémoire et tes modèles restent en place.",
                                 style = MaterialTheme.typography.bodyMedium, color = colors.secondary,
                             )
                             if (release.notes.isNotBlank()) {

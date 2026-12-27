@@ -31,20 +31,27 @@ data class Options(
     /** Laisser Minot choisir parmi les modèles installés. */
     val auto: Boolean = false,
     /** Proposer aussi les versions de test. */
-    val betas: Boolean = BuildConfig.APPLICATION_ID.contains(".test"),
+    val betas: Boolean = BETA,
     /** Taille du contexte en jetons, 0 pour automatique. */
     val window: Int = 0,
     /** Laisser le modèle raisonner avant de répondre. */
     val think: Boolean = false,
 )
 
-class Settings(context: Context) {
+/** Cette version est une bêta. */
+internal val BETA = "-beta" in BuildConfig.VERSION_NAME
+
+class Settings(context: Context, beta: Boolean = BETA) {
     val preferences: SharedPreferences = context.getSharedPreferences("minot_pixel", Context.MODE_PRIVATE)
+    init {
+        // Installer une bêta par-dessus la stable vaut accord pour les suivantes. Le choix fait ensuite est respecté.
+        if (beta && !preferences.getBoolean("beta_joined", false)) preferences.edit { putBoolean("beta_joined", true); putBoolean("betas", true) }
+    }
     private val mutable = MutableStateFlow(preferences.run {
         Options(getInt("mode", 0), getBoolean("motion", true), getBoolean("haptics", true),
             WebMode.entries.getOrElse(getInt("web", 1)) { WebMode.ASK }, Finder.entries.getOrElse(getInt("finder", 0)) { Finder.FAST },
             getBoolean("memory", true), getBoolean("summaries", true), getBoolean("preload", true), getBoolean("barge", true),
-            getString("voice", null), getFloat("rate", 1f), getBoolean("shelf", false), getBoolean("actions", true), getBoolean("auto", false), getBoolean("betas", BuildConfig.APPLICATION_ID.contains(".test")), getInt("window", 0), getBoolean("think", false))
+            getString("voice", null), getFloat("rate", 1f), getBoolean("shelf", false), getBoolean("actions", true), getBoolean("auto", false), getBoolean("betas", BETA), getInt("window", 0), getBoolean("think", false))
     })
     val options = mutable.asStateFlow()
 

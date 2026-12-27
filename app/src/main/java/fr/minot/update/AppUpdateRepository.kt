@@ -21,7 +21,7 @@ data class AppRelease(
     val notes: String,
     val htmlUrl: String,
     val asset: UpdateAsset?,
-    /** Version de test : elle s’installe à côté, avec ses propres données. */
+    /** Version de test : elle remplace la version installée et garde ses données. */
     val beta: Boolean = false,
 )
 
