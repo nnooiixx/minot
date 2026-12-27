@@ -132,6 +132,10 @@ object MinotModelCatalog {
             3_486_040_064L, "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d",
             "TRÈS LOURD", experimental = true, vision = true,
         ),
+        long("gemma4-e4b-128k", "Gemma 4 E4B 128k", "gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_0.gguf",
+            4_590_807_392L, "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2", 10_000_000_000L),
+        long("gemma4-e2b-128k", "Gemma 4 E2B 128k", "gemma-4-E2B-it-GGUF", "gemma-4-E2B-it-Q4_0.gguf",
+            2_841_481_184L, "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52", 7_000_000_000L),
         chat(
             "phi4-mini", "Phi-4 Mini", "Phi-4-mini-instruct",
             "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
@@ -181,7 +185,7 @@ object MinotModelCatalog {
     )
 
     val conversationRepoIds: List<String> = seed
-        .filter { it.role == ModelRole.CONVERSATION }
+        .filter { it.role == ModelRole.CONVERSATION && !it.long }
         .map { it.repoId }
         .distinct()
 
@@ -206,6 +210,13 @@ object MinotModelCatalog {
         badge = badge,
         repoId = WHISPER_REPO,
         recommendedRamBytes = (size * 2L).coerceAtLeast(1_073_741_824L),
+    )
+
+    private fun long(id: String, name: String, repo: String, fileName: String, size: Long, sha256: String, ram: Long) = AiModel(
+        id = id, name = name, fileName = fileName, url = "https://huggingface.co/ggml-org/$repo/resolve/main/$fileName", sizeBytes = size, sha256 = sha256,
+        description = "Très longue mémoire, jusqu’à 128 000 tokens : l’équivalent d’un livre. Fonctionne avec le moteur llama.cpp. Ne voit pas les images.",
+        role = ModelRole.CONVERSATION, format = "GGUF · GPU / CPU", source = "ggml-org/$repo", badge = "128K", repoId = "ggml-org/$repo",
+        recommendedRamBytes = ram, experimental = true,
     )
 
     private fun chat(

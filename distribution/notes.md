@@ -1,10 +1,8 @@
-Minot 0.9.0 agrandit énormément la mémoire de l’IA.
+Minot 0.10.0 passe à 128 000 tokens de contexte : environ un livre entier en mémoire.
 
-- **Contexte jusqu’à 32 000 tokens** — Avant, Minot en utilisait 4 096 avec Gemma 4. La taille s’adapte à la mémoire du téléphone, ou se choisit dans la fiche du modèle : 4k, 8k, 16k ou 32k.
-- **Rien n’est vraiment oublié** — Quand une discussion ne tient plus, Minot la résume en gardant plus de détails et va rechercher les anciens échanges utiles à ta question.
-- **D’une discussion à l’autre** — « Tu te souviens du budget pour Lisbonne ? » retrouve la bonne discussion, sur ton téléphone. Les discussions privées restent à part.
-- **Longs documents lus en entier** — Pour un résumé, Minot lit le document partie par partie au lieu d’en prendre quelques extraits.
-- **Bouton Réfléchir** — L’IA raisonne avant de répondre, et tu peux relire son raisonnement. Plus lent, mais meilleur pour les calculs et la logique.
-- **Test des chiffres** — Certains GPU abîment les nombres dans les longs textes. Au premier chargement, Minot vérifie le tien et choisit le bon réglage. Ce premier chargement est donc plus long.
+- **Nouveaux modèles 128k** — « Gemma 4 E4B 128k » (4,6 Go, pour 12 Go de mémoire) et « Gemma 4 E2B 128k » (2,8 Go, pour 8 Go). Ils utilisent un second moteur, llama.cpp, qui demande bien moins de mémoire pour les longs contextes.
+- **Documents entiers** — Avec un modèle 128k, un document d’une centaine de pages est donné en une fois au modèle. Les questions suivantes répondent sans le relire.
+- **Lecture visible** — Minot affiche sa progression quand il lit un long texte. Tu peux l’arrêter sans perdre la discussion.
+- **Taille au choix** — 16k, 32k, 64k ou 128k dans la fiche du modèle. Si le téléphone n’y arrive pas, Minot réduit tout seul.
 
-**À savoir** — Une grande taille demande plus de mémoire et de temps de lecture. Si le téléphone n’y arrive pas, Minot réduit la taille tout seul. Ces grandes tailles n’ont pas encore été essayées sur un vrai téléphone.
+**À savoir** — Ces modèles ne voient pas les images : garde Gemma 4 E4B pour les photos. Lire 100 000 tokens prend plusieurs minutes et chauffe le téléphone. Le moteur 128k n’a pas encore été essayé sur un vrai téléphone.

@@ -2,7 +2,7 @@ name: Minot - APK de test
 on:
   push:
     branches: [minot-web-050]
-    paths: ["app/**", "gradle/**", "*.gradle.kts", ".github/workflows/minot-apk.yml"]
+    paths: ["app/**", "long/**", "gradle/**", "*.gradle.kts", ".github/workflows/minot-apk.yml"]
 
 permissions:
   contents: read

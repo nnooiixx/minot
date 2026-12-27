@@ -5,7 +5,7 @@ on:
   push:
     branches: [minot-web-050, claude/fervent-gates-chbyto]
     # Les sources comptent aussi : si une publication échoue, le correctif la relance. Une version déjà publiée s’arrête aussitôt.
-    paths: ["distribution/version.txt", "app/**", ".github/workflows/beta.yml"]
+    paths: ["distribution/version.txt", "app/**", "long/**", ".github/workflows/beta.yml"]
   workflow_dispatch:
 
 permissions:

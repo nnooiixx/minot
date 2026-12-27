@@ -27,7 +27,9 @@ open class MinotApplication : Application() {
     val modelManager by lazy { ModelManager(this) }
     val care by lazy { DeviceCare(this) }
     val accelerators by lazy { AcceleratorStore(this).also { it.recover(starved()) } }
-    open val engine: ChatEngine by lazy { LiteRtEngine(this, modelManager, accelerators, care) { settings.options.value.window } }
+    open val engine: ChatEngine by lazy { settings.let { s ->
+        Engines(LiteRtEngine(this, modelManager, accelerators, care) { s.options.value.window }, LlamaEngine(this, modelManager, accelerators, care) { s.options.value.window }, scope)
+    } }
     /** Vrai si Android a arrêté Minot la dernière fois faute de mémoire, ou si le moteur a planté. */
     private fun starved(): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 30) return false

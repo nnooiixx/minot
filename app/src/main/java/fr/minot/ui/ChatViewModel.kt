@@ -290,7 +290,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val exact=engine.status.value.accelerator!=Accelerator.GPU || engine.precision(model)!=Precision.LOOSE
                 val rooms=roomsFor(limit,fast,exact)
                 val room=rooms.reading
+                val thread=mutable.value.current
+                val out=minOf(pace.maxOutputTokens,limit/3,if(oral) 260 else Int.MAX_VALUE)
+                val thinking=if(options.think && !oral && pace.smooth && withContext(Dispatchers.IO) { engine.thinks(model) }) minOf(1024,limit/4) else 0
+                val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
+                val system=systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary)
                 val body=StringBuilder()
+                val whole=mutableSetOf<String>()
                 val images=mutableListOf<ByteArray>()
                 for(file in prompt.files) {
                     val bytes=history.fetch(file.key)
@@ -300,7 +306,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         val share=room/prompt.files.size
                         val notes=if(prompt.files.size==1 && wantsAll(input)) digest(file,pages,room,if(!fast) 6 else if(exact) 12 else 40) else null
                         if(notes!=null) { body.append("Notes prises sur tout le document « ").append(file.name).appendLine(" » :").appendLine(notes.first.take(room)).appendLine("Fin des notes."); note(notes.second) }
-                        else body.appendLine(documentPrompt(file.name,pages,input,share,sense(file,pages,input,share)))
+                        else body.appendLine(documentPrompt(file.name,pages,input,share,sense(file,pages,input,share))).also { if(chunks(pages).sumOf { c -> c.text.length }<=share) whole+=file.key }
                     }
                     else {
                         if(sees) images+=bytes
@@ -315,25 +321,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     app.finder.inShelf(input,room).first else emptyList()
                 if(library.isNotEmpty()) { body.append(shelfPrompt(library)); note(credit(library)) }
                 if(prompt.files.isEmpty() && found.isEmpty() && library.isEmpty()) earlierDocument(before,input)?.let { (file,pages) ->
+                    // Déjà lu en entier et encore en mémoire : le redonner ferait relire des dizaines de pages.
+                    if(engine.remembers(before.last().id,system,thinking>0,file.key)) return@let
                     val near=sense(file,pages,input,room/2)
-                    if(select(pages,input,room/2,near).matched) body.appendLine(documentPrompt(file.name,pages,input,room/2,near))
+                    if(select(pages,input,room/2,near).matched) body.appendLine(documentPrompt(file.name,pages,input,room/2,near)).also { if(chunks(pages).sumOf { c -> c.text.length }<=room/2) whole+=file.key }
                 }
-                val thread=mutable.value.current
-                val out=minOf(pace.maxOutputTokens,limit/3,if(oral) 260 else Int.MAX_VALUE)
-                val thinking=if(options.think && !oral && pace.smooth && withContext(Dispatchers.IO) { engine.thinks(model) }) minOf(1024,limit/4) else 0
                 val said=if(found.isEmpty()) fit(input,((limit-out-thinking-900)*3-body.length).coerceAtLeast(900)) else input
                 if(said.length<input.length) note("Message très long : Minot a lu le début et la fin. Joins-le en document pour qu’il soit lu en entier.")
-                val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
-                val system=systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary)
                 val asked=asQuestion(said,found,rooms.web)
                 val budget=(limit-roughTokens(system)-roughTokens(asked)-roughTokens(body.toString())-rooms.echo/3-images.size*300-out-thinking-120).coerceIn(0,limit*3/4)
                 val past=recall(before.filter { it.id>thread.summarized || thread.summary.isBlank() },budget)
                 val question=body.toString()+recall(thread,before,past.from,input,rooms.echo,::note)+asked
                 show(pending)
-                val request=ChatRequest(before.lastOrNull()?.id ?: thread.id,replyId,system,past.turns,question,images,out,thinking) { piece ->
+                val request=ChatRequest(before.lastOrNull()?.id ?: thread.id,replyId,system,past.turns,question,images,out,thinking,asked=prompt.id,onThought={ piece ->
                     if(thought.length<12_000) thought.append(piece)
                     if(answer.isEmpty()) mutable.update { it.copy(webStatus="Minot réfléchit… ${thought.length/6} mots") }
-                }
+                },onRead={ done,all ->
+                    if(all>1500) mutable.update { it.copy(webStatus=if(done<all) "Minot lit… ${done*100/all} % de ${all/1000}\u00a0000 tokens" else null) }
+                },documents=whole)
                 engine.reply(model,request).collect { chunk ->
                     if(answer.isEmpty()) { mutable.update { it.copy(loading=false,webStatus=null) } }
                     answer.append(chunk)

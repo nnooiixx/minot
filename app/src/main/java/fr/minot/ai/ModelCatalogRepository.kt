@@ -26,7 +26,8 @@ data class CatalogRefreshResult(
     val error: String? = null,
 )
 
-class ModelCatalogRepository(context: Context, private val soc: String? = deviceSoc()) {
+class ModelCatalogRepository(context: Context, private val soc: String? = deviceSoc(),
+    private val arm64: Boolean = "arm64-v8a" in android.os.Build.SUPPORTED_64_BIT_ABIS) {
     private val preferences = context.getSharedPreferences("minot_model_catalog", Context.MODE_PRIVATE)
     private val mutableModels = MutableStateFlow(loadCachedModels().let { cached -> cached + MinotModelCatalog.seed.filter { s -> cached.none { it.id == s.id } } }.usable())
     private var lastRefresh = preferences.getLong(KEY_UPDATED_AT, 0L).takeIf { preferences.contains(KEY_CACHE) } ?: 0L
@@ -85,8 +86,8 @@ class ModelCatalogRepository(context: Context, private val soc: String? = device
         )
     }
 
-    /** Les paquets NPU ne sont proposés que sur la puce pour laquelle ils ont été compilés. */
-    private fun List<AiModel>.usable() = filter { it.soc == null || it.soc == soc }
+    /** Les paquets NPU ne sont proposés que sur la puce pour laquelle ils ont été compilés, et le moteur long que sur ARM 64 bits. */
+    private fun List<AiModel>.usable() = filter { (it.soc == null || it.soc == soc) && (arm64 || !it.long) }
 
     private fun fetchDiscoveredRepositories(): List<String> {
         val response = fetchText(AUTHOR_MODELS_URL) ?: return emptyList()

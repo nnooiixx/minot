@@ -34,6 +34,7 @@ internal fun AiModel.picture() = when {
 }
 internal fun AiModel.headline() = when {
     soc!=null -> "NPU"
+    long -> "Très longue mémoire"
     vision -> "Voit les images"
     role==ModelRole.MEANING -> "Documents et discussions"
     experimental -> "Expérimental"
@@ -150,15 +151,15 @@ private fun count(value:Int)=String.format(java.util.Locale.FRANCE,"%,d",value).
 internal fun contextSize(tokens:Int)=count(tokens)+" tokens, environ "+count(tokens*2/3/100*100)+" mots"
 
 @Composable
-internal fun WindowChoice(choice:Int,most:Int,enabled:Boolean,choose:(Int)->Unit) {
-    val all=windowChoices.filter { it<=most || it-most<1000 }
-    Choices(all.map { if(it==0) "Auto" else "${it/1024}k" },all.indexOf(choice).coerceAtLeast(0)) { if(enabled) choose(all[it]) }
+internal fun WindowChoice(choice:Int,most:Int,enabled:Boolean,choices:List<Int> = windowChoices,choose:(Int)->Unit) {
+    val all=choices.filter { it<=most || it-most<1000 }
+    Choices(all.map { if(it==0) "Auto" else "${it/1024}k" },(if(choice==0) 0 else all.indexOfLast { it<=choice }).coerceAtLeast(0)) { if(enabled) choose(all[it]) }
 }
-internal fun windowAdvice(choice:Int,current:Int,cap:Int,accelerator:Accelerator?=null,precision:Precision?=null):String {
-    val memory=String.format(java.util.Locale.FRANCE,"%.1f",windowMegabytes(current,accelerator,precision)/1000f)
+internal fun windowAdvice(choice:Int,current:Int,cap:Int,accelerator:Accelerator?=null,precision:Precision?=null,long:Boolean=false):String {
+    val memory=String.format(java.util.Locale.FRANCE,"%.1f",(if(long) longMegabytes(current) else windowMegabytes(current,accelerator,precision))/1000f)
     return (if(cap in 1..current) "Taille réduite après un manque de mémoire. Choisis à nouveau une taille pour réessayer. " else "")+
         "Environ $memory Go de mémoire en plus du modèle. "+
-        (if(choice>16_384) "Plus c’est grand, plus Minot lit longtemps et plus le téléphone peut chauffer. S’il manque de mémoire, Minot réduira la taille tout seul."
+        (if(choice>16_384) "Plus tu lui donnes de texte, plus Minot lit longtemps et plus le téléphone peut chauffer. S’il manque de mémoire, Minot réduira la taille tout seul."
          else if(choice==0) "Auto s’adapte à la mémoire de ton téléphone." else "La nouvelle taille s’applique au prochain message.")
 }
 
@@ -210,11 +211,11 @@ private fun ModelDetail(item:ModelUiState,busy:Boolean,close:()->Unit,use:()->Un
                 }
                 size?.takeIf { m.soc==null && it.second>SMALL_WINDOW }?.let { (current,most) ->
                     Caption("Taille du contexte")
-                    WindowChoice(options.window,most,!busy) { choice ->
+                    WindowChoice(options.window,most,!busy,if(m.long) longChoices else windowChoices) { choice ->
                         app.accelerators.uncap()
                         app.settings.update { it.copy(window=choice) }
                     }
-                    Text(windowAdvice(options.window,current,app.accelerators.cap(m.id),status.accelerator,app.engine.precision(m)),style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                    Text(windowAdvice(options.window,current,app.accelerators.cap(m.id),status.accelerator,app.engine.precision(m),m.long),style=fonts.bodySmall,color=colors.onSurfaceVariant)
                 }
             }
             Info("Format",m.format)

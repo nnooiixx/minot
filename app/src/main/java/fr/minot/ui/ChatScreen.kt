@@ -313,6 +313,11 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
     val focused=remember { mutableStateMapOf<Long,Int>() }
     val jump by remember { derivedStateOf { list.firstVisibleItemIndex>0 || list.firstVisibleItemScrollOffset>180 } }
     LaunchedEffect(messages.size,state.ask,state.action) { if(latest?.fromUser!=false || state.ask!=null || state.action!=null || !jump) list.scrollToItem(0) }
+    if(state.busy) {
+        // Une veille au milieu d’une longue lecture ralentirait le modèle ou l’arrêterait.
+        val view=androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(view) { view.keepScreenOn=true; onDispose { view.keepScreenOn=false } }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(),state=list,reverseLayout=true,
             contentPadding=PaddingValues(horizontal=18.dp,vertical=14.dp),

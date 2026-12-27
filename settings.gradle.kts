@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Minot"
-include(":app")
+include(":app", ":long")

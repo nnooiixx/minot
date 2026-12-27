@@ -21,6 +21,8 @@
 - Les préférences viennent uniquement de phrases explicites, comme « Retiens que… » ou « Appelle-moi… », ou de la page **Mémoire**. Chaque ajout peut être annulé.
 - Quand une discussion devient trop longue pour le modèle, sa partie ancienne est résumée localement.
 - La taille du contexte va de 4 096 à 32 000 jetons (`ai/Window.kt`). En automatique, elle suit la mémoire du téléphone. Après un échec de chargement ou un arrêt faute de mémoire, elle est divisée par deux avant que le moteur soit écarté.
+- Le module `:long` contient [llama.cpp](https://github.com/ggml-org/llama.cpp) 1.2.0 (licence MIT) pour les modèles GGUF, jusqu’à 131 072 jetons. Gemma 4 E4B y demande environ 2,3 Go en plus du modèle. `Engines` ne garde qu’un moteur chargé. OpenCL vient du téléphone ; sans lui, le modèle tourne sur processeur, limité à 32 768 jetons.
+- Le moteur long pose un repère avant chaque question. Un arrêt ou un nouvel essai y revient sans relire la discussion.
 - Au premier chargement d’un modèle à contexte dynamique sur GPU, Minot lui fait recopier trois nombres placés après 2 048 jetons. En cas d’erreur il essaie le calcul sur 32 bits, puis signale que les chiffres sont peu fiables. Voir [LiteRT-LM 4001](https://github.com/google-ai-edge/LiteRT-LM/issues/4001).
 - Les échanges sortis de la fenêtre restent cherchables : les plus proches de la question sont ajoutés à la demande (`memory/Context.kt`, `echoes`). Les autres discussions ne sont lues que si la question y renvoie, jamais depuis une discussion privée.
 - Un résumé de document trop long pour une lecture se fait en parties, dont les notes sont ensuite réunies.

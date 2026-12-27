@@ -13,8 +13,8 @@ internal fun demanding(text: String): Boolean {
 internal fun pick(installed: List<AiModel>, selected: AiModel, loaded: String?, text: String, images: Boolean, documents: Boolean,
                   opening: Boolean, relaxed: Boolean, memory: Long): AiModel {
     val chats = installed.filter { it.role == ModelRole.CONVERSATION }
-    // Un modèle communautaire ou trop lourd n’est jamais choisi à ta place, sauf s’il est ton modèle préféré.
-    val able = chats.filter { it.id == selected.id || (!it.id.startsWith("hf-") && it.recommendedRamBytes <= memory * 7 / 10) }.sortedBy { it.sizeBytes }
+    // Un modèle communautaire, 128k ou trop lourd n’est jamais choisi à ta place, sauf s’il est ton modèle préféré.
+    val able = chats.filter { it.id == selected.id || (!it.id.startsWith("hf-") && !it.long && it.recommendedRamBytes <= memory * 7 / 10) }.sortedBy { it.sizeBytes }
     if (able.isEmpty()) return selected
     val live = able.firstOrNull { it.id == loaded }
     if (images) able.filter { it.vision }.let { seeing ->

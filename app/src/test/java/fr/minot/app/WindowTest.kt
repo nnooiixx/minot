@@ -6,6 +6,7 @@ import fr.minot.ai.*
 import fr.minot.docs.*
 import fr.minot.memory.*
 import fr.minot.ui.ChatViewModel
+import kotlinx.coroutines.launch
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -113,6 +114,56 @@ class WindowTest {
         assertEquals(before, app.fake.digests.size)
         assertTrue(wantsAll("Quels sont les points clés ?")); assertFalse(wantsAll("Quel navire porte le numéro 212 ?"))
         assertNull(parts(Pages(listOf("court")), 5000, 12))
+    }
+
+    @Test fun theLongEngineReachesABook() {
+        assertEquals(131_072, longWindowFor(0, 11_500_000_000)); assertEquals(65_536, longWindowFor(0, 7_600_000_000))
+        assertEquals(131_072, longWindowFor(131_072, 7_600_000_000)); assertEquals(32_768, longWindowFor(0, 11_500_000_000, cap = 32_768))
+        assertTrue(longMegabytes(131_072) in 2200..2500)
+        roomsFor(131_072, true).let { assertTrue(it.reading > 190_000); assertTrue(it.reading / 3 + it.echo / 3 + it.summary / 3 + it.facts / 3 < 131_072 * 3 / 4) }
+        assertTrue(roomsFor(131_072, false).reading <= 9000)
+        val long = MinotModelCatalog.seed.filter { it.fileName.endsWith(".gguf") }
+        assertEquals(2, long.size); assertTrue(long.none { it.vision } && long.all { it.repoId !in MinotModelCatalog.conversationRepoIds })
+    }
+
+    @Test fun charactersSplitBetweenTokensAreJoined() {
+        val text = "Été 😀 œuf €"
+        for (size in 1..5) { val pieces = Utf8Pieces(); assertEquals(text, text.toByteArray().toList().chunked(size).joinToString("") { pieces.add(it.toByteArray()) }) }
+        assertEquals("<|turn>system\n<|think|>", GemmaTurns.opening("x", true).second.first())
+    }
+
+    @Test fun onlyOneEngineIsLoaded() {
+        val lite = FakeEngine(); val long = FakeEngine()
+        val engines = Engines(lite, long, app.scope)
+        val small = MinotModelCatalog.seed.first { it.id == "gemma4-e4b" }; val big = MinotModelCatalog.seed.first { it.id == "gemma4-e4b-128k" }
+        kotlinx.coroutines.runBlocking {
+            engines.load(small); assertEquals("gemma4-e4b", engines.status.value.modelId)
+            engines.load(big); assertEquals("gemma4-e4b-128k", engines.status.value.modelId)
+            assertNull(lite.status.value.modelId)
+            engines.load(small); assertNull(long.status.value.modelId)
+            engines.release(); assertNull(engines.status.value.modelId)
+        }
+        val seen = mutableListOf<String?>()
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { engines.status.collect { synchronized(seen) { seen += it.modelId } } }
+        kotlinx.coroutines.runBlocking { engines.load(big) }
+        until("état") { synchronized(seen) { "gemma4-e4b-128k" in seen } }; job.cancel()
+    }
+
+    @Test fun aDocumentStillInMemoryIsNotReadTwice() {
+        app.fake.window = 131_072
+        val uri = android.net.Uri.parse("content://exemple/livre.txt")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { (1..1500).joinToString("\n") { "Ligne $it : le navire numéro $it décharge du blé sur le quai." }.byteInputStream() }
+        chat.attach(uri); until("lecture") { chat.state.value.attached.isNotEmpty() && chat.state.value.reading == 0 }
+        say("Que fait le navire numéro 1207 ?")
+        assertTrue(app.fake.requests.last().prompt.contains("numéro 1207 décharge") && app.fake.requests.last().prompt.contains("numéro 3 décharge"))
+        assertEquals(1, app.fake.documents.size)
+        app.fake.remembers = true
+        say("Et le navire numéro 12 ?")
+        assertFalse(app.fake.requests.last().prompt.contains("Document «"))
+        app.fake.remembers = false
+        say("Et le navire numéro 45 ?")
+        assertTrue(app.fake.requests.last().prompt.contains("Document «"))
+        assertNull(chat.state.value.webStatus)
     }
 
     @Test fun aHugeMessageStillFits() {

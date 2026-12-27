@@ -6,6 +6,7 @@ internal const val SMALL_WINDOW = 4096
 internal const val DYNAMIC_MOST = 32_000
 /** 0 laisse Minot choisir selon la mémoire du téléphone. */
 internal val windowChoices = listOf(0, 4096, 8192, 16_384, 32_768)
+internal val longChoices = listOf(0, 16_384, 32_768, 65_536, 131_072)
 
 /** Précision des calculs sur GPU. */
 enum class Precision {
@@ -48,6 +49,17 @@ internal fun probePrompt(): String = buildString {
 /** Null si la réponse ne contient aucun nombre : le test ne prouve alors rien. */
 internal fun copied(answer: String): Boolean? = if (answer.none { it.isDigit() }) null else answer.replace(Regex("(?<=[0-9])[ .\u00a0\u202f](?=[0-9]{3}(?![0-9]))"), "").let { text -> probeNumbers.all { it in text } }
 
+/** Fenêtre des modèles GGUF : environ 18 Mo pour 1 000 jetons, mesurés avec Gemma 4 E4B et llama.cpp. */
+internal fun longWindowFor(choice: Int, ram: Long, cap: Int = 0): Int {
+    val wanted = if (choice > 0) choice.coerceIn(8192, LONG_MOST) else when {
+        ram >= 10_500_000_000 -> LONG_MOST
+        ram >= 7_000_000_000 -> 65_536
+        else -> 16_384
+    }
+    return if (cap > 0) minOf(wanted, cap) else wanted
+}
+internal fun longMegabytes(tokens: Int): Int = tokens * 18 / 1000
+
 /** Répartition de la fenêtre, en caractères sauf mention contraire. */
 internal data class Rooms(
     /** Documents et bibliothèque. */
@@ -68,7 +80,7 @@ internal fun roomsFor(window: Int, fast: Boolean, exact: Boolean = true): Rooms 
         return Rooms(reading, reading.coerceAtMost(3600), if (window > 2000) 1200 else 0, 1600, 1400, 220)
     }
     // GPU imprécis : des extraits courts restent dans la zone où les chiffres sont sûrs.
-    val reading = minOf(window * 5 / 4, if (!exact) 5200 else if (fast) 36_000 else 9000)
+    val reading = if (exact && fast && window > 40_000) window * 2 else minOf(window * 5 / 4, if (!exact) 5200 else if (fast) 36_000 else 9000)
     return Rooms(reading, reading.coerceAtMost(if (fast && exact) 8800 else 3600), minOf(window / 3, if (fast && exact) 6000 else 2400),
         if (window >= 12_000) 4800 else 3200, 3000, if (window >= 12_000) 600 else 420)
 }

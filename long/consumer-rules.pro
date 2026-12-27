@@ -1,0 +1,1 @@
+-keep class fr.minot.llama.LlamaNative { *; }

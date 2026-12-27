@@ -23,6 +23,12 @@ data class ChatRequest(
     /** Jetons accordés à la réflexion avant la réponse. 0 : réponse directe. */
     val thinking: Int = 0,
     val onThought: (String) -> Unit = {},
+    /** Message de l’utilisateur, pour reprendre après un arrêt. */
+    val asked: Long = 0,
+    /** Jetons lus et à lire, quand la lecture est longue. */
+    val onRead: (Int, Int) -> Unit = { _, _ -> },
+    /** Documents donnés en entier dans ce message. */
+    val documents: Set<String> = emptySet(),
 )
 
 data class EngineStatus(
@@ -56,6 +62,8 @@ interface ChatEngine {
     fun thinks(model: AiModel): Boolean = false
     /** Résultat du test de précision sur GPU, ou null s’il n’a pas eu lieu ou ne s’applique pas. */
     fun precision(model: AiModel): Precision? = null
+    /** Vrai si ce document, donné en entier plus tôt, est encore sous les yeux du modèle pour la prochaine question. */
+    fun remembers(tail: Long, system: String, thinking: Boolean, document: String): Boolean = false
     suspend fun load(model: AiModel, vision: Boolean = false)
     fun reply(model: AiModel, request: ChatRequest): Flow<String>
     /** Conversation courte et isolée, par exemple pour résumer. Ne perturbe pas la discussion en cours. */

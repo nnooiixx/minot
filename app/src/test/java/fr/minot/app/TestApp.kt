@@ -21,6 +21,10 @@ class FakeEngine : ChatEngine {
     var gate: CompletableDeferred<Unit>? = null
     var window = 4096
     var thinks = false
+    var remembers = false
+    override fun remembers(tail: Long, system: String, thinking: Boolean, document: String) =
+        remembers && requests.lastOrNull()?.let { it.reply == tail && it.system == system && document in documents } == true
+    val documents = mutableSetOf<String>()
     val digests = mutableListOf<String>()
     override fun contextTokens(model: AiModel) = window
     override fun maxTokens(model: AiModel) = 32_000
@@ -32,6 +36,8 @@ class FakeEngine : ChatEngine {
         load(model)
         requests += request
         failure?.let { throw it }
+        request.onRead(0, 40_000)
+        documents += request.documents
         if (request.thinking > 0) request.onThought("Je compte les pattes puis les têtes.")
         answer(request).forEachIndexed { index, text -> emit(text); if (index == 0) gate?.await() }
     }
