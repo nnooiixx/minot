@@ -315,7 +315,7 @@ class WindowTest {
     @Test fun aHugeMessageStillFits() {
         say("Corrige ce texte. " + "Le mistral souffle sur la ville. ".repeat(1200) + "Fin du texte.")
         val asked = app.fake.requests.last()
-        assertTrue(asked.prompt.startsWith("Corrige ce texte.") && asked.prompt.endsWith("Fin du texte."))
+        assertTrue(Regex("^\\[Contexte : [^\\n]+]\\nCorrige ce texte\\.").containsMatchIn(asked.prompt) && asked.prompt.endsWith("Fin du texte."))
         assertTrue(roughTokens(asked.system) + roughTokens(asked.prompt) + asked.maxOutputTokens <= 4096)
         assertTrue(chat.state.value.current.messages.first().notice!!.contains("très long"))
     }
