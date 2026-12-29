@@ -201,6 +201,23 @@ class ScreensTest {
         wait("Je compte les pattes puis les têtes."); shot("reflexion")
         assertEquals(1024, app.fake.requests.last().thinking)
     }
+    @Test fun contextQuestionsAndLearning() {
+        app.install("gemma4-e4b"); app.settings.update { it.copy(auto = false) }
+        fun talk(id: Long, text: String) = fr.minot.memory.ThreadData(id, listOf(fr.minot.memory.ChatMessage(id, text, true), fr.minot.memory.ChatMessage(id + 1, "Voilà.", false)), updated = System.currentTimeMillis())
+        app.history.save(talk(10, "je suis infirmier à Lyon")); app.history.save(talk(20, "idée de recette ?"))
+        app.facts.add("Prénom : Léo"); app.facts.learn(listOf("Métier : Infirmier", "Régime : Végétarien"))
+        rule.setContent { MinotApp() }
+        wait("Je peux apprendre à te connaître"); shot("apprendre-accueil")
+        rule.onNodeWithText("Activer").performScrollTo().performClick(); assertTrue(app.settings.options.value.learn); wait("REPRENDRE")
+        app.fake.answer = { listOf("QUESTION: Quel est ton budget ? | Moins de 50 € | 50 à 100 € | Plus de 100 €") }
+        rule.onNodeWithContentDescription("Message").performTextInput("Aide-moi à choisir un cadeau"); rule.onNodeWithContentDescription("Envoyer").performClick()
+        wait("50 à 100 €"); shot("question-choix")
+        rule.onNodeWithContentDescription("Message").performTextInput("Un bon restaurant italien près de moi ?"); rule.onNodeWithContentDescription("Envoyer").performClick()
+        wait("Utiliser ta position ?"); shot("accord-position"); rule.onNodeWithText("Non").performClick()
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("Utiliser ta position ?").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription("Menu").performClick(); rule.onNodeWithText("Mémoire").performClick()
+        wait("APPRIS EN DISCUTANT"); shot("memoire-apprise")
+    }
     @Test fun weatherQuestAndApps() {
         app.sky = true; app.settings.update { it.copy(web = fr.minot.WebMode.AUTO) }
         rule.setContent { MinotApp() }

@@ -1,8 +1,8 @@
-**Le 128k passe sur le GPU, et changer de modèle ne bloque plus.**
+**Groak sait où tu es, te pose des questions et peut apprendre à te connaître.**
 
-- **Gemma 4 128k sur GPU** — Avant, Groak voulait réserver la mémoire des 128 000 jetons d’un coup : il n’y avait jamais assez de place et le modèle restait sur le processeur. Il démarre maintenant avec une petite fenêtre qui grandit avec la discussion, sans rien relire.
-- **Quand le GPU est plein** — La discussion passe toute seule sur le processeur, là aussi sans tout relire. La suivante repart sur GPU.
-- **Changer de modèle** — Le nouveau se prépare dès que tu le choisis, avec « Préparation… » sous son nom. Changer d’avis pendant l’ouverture d’un modèle 128k l’arrête tout de suite.
-- **Affichage plus fluide** — Sur les puces Snapdragon, le modèle 128k laisse la priorité à l’écran. Le menu des discussions n’est plus recalculé à chaque mot, et la grenouille ralentit pendant les gros calculs.
+- **Ta ville** — « Un bon resto près de moi », « Météo », « Je suis où ? » : Groak demande l’accès une fois, puis trouve ta ville sur le téléphone, sans envoyer ta position. « Où est la pharmacie la plus proche ? » ouvre directement la carte.
+- **Il te pose des questions** — Si ta demande est trop vague, Groak propose des réponses à toucher : budget, niveau, style… Il faut un modèle de plus de 2 Go, comme Gemma 4.
+- **Il apprend à te connaître** — À activer dans Mémoire. Groak retient ce que tu dis de toi et s’en sert dans toutes tes discussions, avec tous les modèles. Tu vois tout ce qu’il a appris et tu peux l’effacer. Les discussions privées ne sont jamais lues.
+- **Plus de contexte** — Il connaît l’heure, peut lire le texte que tu viens de copier, dire quel morceau passe, et donne aussi le réseau et la sonnerie avec la batterie.
 
-**À savoir** — La toute première ouverture sur GPU est plus longue : Groak prépare le GPU et vérifie qu’il recopie bien les chiffres. Si le 128k affiche encore CPU, regarde dans Réglages, Performances : le moteur doit être sur Auto ou GPU. Pour comparer les deux, lance le test de vitesse.
+**À savoir** — L’apprentissage se fait quand Groak est au repos, jamais pendant une réponse ni quand le téléphone chauffe. Un petit modèle retient moins bien : vérifie la liste de temps en temps. La ville est approximative, à quelques kilomètres près. Tout se coupe dans Mémoire et dans Connecteurs.

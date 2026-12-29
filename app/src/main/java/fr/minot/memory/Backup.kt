@@ -161,7 +161,7 @@ class Backups(private val app: MinotApplication) {
                 !name.matches(Regex("[a-z0-9-]{1,80}")) -> {}
                 name == "settings" -> applySettings(String(bytes))
                 name.startsWith("t-") -> if (runCatching { app.history.restore(threadFromJson(String(bytes))) }.getOrDefault(false)) threads++
-                name == "facts" -> JSONArray(String(bytes)).let { list -> for (i in 0 until list.length()) { app.facts.add(list.getJSONObject(i).getString("text")); facts++ } }
+                name == "facts" -> JSONArray(String(bytes)).let { list -> for (i in 0 until list.length()) { list.getJSONObject(i).let { f -> if (f.optBoolean("learned")) app.facts.learn(listOf(f.getString("text"))) else app.facts.add(f.getString("text")) }; facts++ } }
                 PREFIXES.any(name::startsWith) -> if (!app.vault.has(name)) app.vault.write(name, bytes)
                 else -> extra(name, bytes)
             }
@@ -173,13 +173,13 @@ class Backups(private val app: MinotApplication) {
 
     private fun settings(): String = app.settings.options.value.run {
         JSONObject().put("theme", theme).put("motion", motion).put("haptics", haptics).put("web", web.name).put("finder", finder.name).put("memory", memory)
-            .put("summaries", summaries).put("preload", preload).put("barge", bargeIn).put("rate", rate.toDouble()).put("shelf", shelf).put("actions", actions).put("auto", auto).toString()
+            .put("summaries", summaries).put("preload", preload).put("barge", bargeIn).put("rate", rate.toDouble()).put("shelf", shelf).put("actions", actions).put("auto", auto).put("learn", learn).put("moment", moment).toString()
     }
     private fun applySettings(raw: String) = JSONObject(raw).let { json -> app.settings.update { now -> now.copy(
         theme = json.optInt("theme", now.theme).coerceIn(0, 3), motion = json.optBoolean("motion", now.motion), haptics = json.optBoolean("haptics", now.haptics),
         web = WebMode.entries.firstOrNull { it.name == json.optString("web") } ?: now.web, finder = fr.minot.Finder.entries.firstOrNull { it.name == json.optString("finder") } ?: now.finder, memory = json.optBoolean("memory", now.memory),
         summaries = json.optBoolean("summaries", now.summaries), preload = json.optBoolean("preload", now.preload), bargeIn = json.optBoolean("barge", now.bargeIn),
-        shelf = json.optBoolean("shelf", now.shelf), actions = json.optBoolean("actions", now.actions), auto = json.optBoolean("auto", now.auto),
+        shelf = json.optBoolean("shelf", now.shelf), actions = json.optBoolean("actions", now.actions), auto = json.optBoolean("auto", now.auto), learn = json.optBoolean("learn", now.learn), moment = json.optBoolean("moment", now.moment),
         rate = json.optDouble("rate", now.rate.toDouble()).toFloat().coerceIn(.7f, 1.5f)) } }
 
     private fun work(what: String, action: suspend () -> String): Job? {

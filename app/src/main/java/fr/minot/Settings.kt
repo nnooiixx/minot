@@ -42,6 +42,12 @@ data class Options(
     val phoneOff: Set<String> = emptySet(),
     /** Relire chaque jour la liste publique des modèles. */
     val watch: Boolean = true,
+    /** Retenir seul ce que l’utilisateur dit de lui, d’une discussion à l’autre. */
+    val learn: Boolean = false,
+    /** L’apprentissage a déjà été proposé. */
+    val offered: Boolean = false,
+    /** Donner l’heure et la ville avec chaque question. */
+    val moment: Boolean = true,
 )
 
 /** Cette version est une bêta. */
@@ -57,7 +63,7 @@ class Settings(context: Context, beta: Boolean = BETA) {
         Options(getInt("mode", 0), getBoolean("motion", true), getBoolean("haptics", true),
             WebMode.entries.getOrElse(getInt("web", 1)) { WebMode.ASK }, Finder.entries.getOrElse(getInt("finder", 0)) { Finder.FAST },
             getBoolean("memory", true), getBoolean("summaries", true), getBoolean("preload", true), getBoolean("barge", true),
-            getString("voice", null), getFloat("rate", 1f), getBoolean("shelf", false), getBoolean("actions", true), getBoolean("auto", false), getBoolean("betas", BETA), getInt("window", 0), getBoolean("think", false), getBoolean("live", true), getStringSet("phone_off", null).orEmpty().toSet(), getBoolean("watch", true))
+            getString("voice", null), getFloat("rate", 1f), getBoolean("shelf", false), getBoolean("actions", true), getBoolean("auto", false), getBoolean("betas", BETA), getInt("window", 0), getBoolean("think", false), getBoolean("live", true), getStringSet("phone_off", null).orEmpty().toSet(), getBoolean("watch", true), getBoolean("learn", false), getBoolean("learn_offered", false), getBoolean("moment", true))
     })
     val options = mutable.asStateFlow()
 
@@ -69,6 +75,7 @@ class Settings(context: Context, beta: Boolean = BETA) {
             putBoolean("memory", next.memory); putBoolean("summaries", next.summaries); putBoolean("preload", next.preload)
             putBoolean("barge", next.bargeIn); putString("voice", next.voice); putFloat("rate", next.rate); putBoolean("shelf", next.shelf); putBoolean("actions", next.actions); putBoolean("auto", next.auto); putBoolean("betas", next.betas)
             putInt("window", next.window); putBoolean("think", next.think); putBoolean("live", next.live); putStringSet("phone_off", next.phoneOff); putBoolean("watch", next.watch)
+            putBoolean("learn", next.learn); putBoolean("learn_offered", next.offered); putBoolean("moment", next.moment)
         }
     }
 }

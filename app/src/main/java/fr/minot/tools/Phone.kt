@@ -43,6 +43,10 @@ internal val PHONE_TOOLS = listOf(
     Tool("musique", "contrôler ou lancer de la musique", listOf(p("action", "\"lecture\" ou \"pause\" ou \"suivant\" ou \"precedent\" ou \"chercher\""), p("titre", "texte", false, "artiste ou chanson, avec chercher"))),
     Tool("ouvrir_application", "ouvrir une application installée", listOf(p("nom", "texte"))),
     Tool("itineraire", "ouvrir le trajet vers un lieu", listOf(p("lieu", "texte"))),
+    Tool("lieux_autour", "montrer sur la carte les lieux proches de l’utilisateur", listOf(p("quoi", "texte", note = "pharmacie, restaurant italien…"))),
+    Tool("position", "savoir dans quelle ville est l’utilisateur"),
+    Tool("presse_papiers", "lire le dernier texte copié"),
+    Tool("musique_en_cours", "savoir quel morceau est joué"),
     Tool("appeler", "préparer un appel", listOf(p("qui", "texte", note = "nom du contact ou numéro"))),
     Tool("contact", "trouver le numéro d’un contact", listOf(p("nom", "texte"))),
     Tool("message", "préparer un SMS ou un mail, sans l’envoyer", listOf(p("texte", "texte"), p("qui", "texte", false, "nom du contact ou numéro"), p("moyen", "\"sms\" ou \"mail\"", false)), false),
@@ -53,23 +57,24 @@ internal val PHONE_TOOLS = listOf(
     Tool("minuteur", "lancer un minuteur", listOf(p("minutes", "nombre")), false),
     Tool("notifications", "lire les notifications reçues", listOf(p("application", "texte", false))),
     Tool("liste", "gérer une liste, par exemple de courses", listOf(p("action", "\"lire\" ou \"ajouter\" ou \"retirer\" ou \"vider\""), p("liste", "texte", false, "nom, courses par défaut"), p("element", "texte", false, "séparés par des virgules"))),
-    Tool("etat", "batterie et espace libre du téléphone"),
+    Tool("etat", "batterie, réseau, sonnerie et espace libre du téléphone"),
     Tool("reglages", "ouvrir une page des réglages du téléphone", listOf(p("page", "\"wifi\" ou \"bluetooth\" ou \"son\" ou \"écran\" ou \"batterie\" ou \"mode avion\" ou \"localisation\""))),
 )
-private const val PHONE_ABOUT = "agir sur ce téléphone : lampe, volume, musique, ouvrir une application, itinéraire, appeler, contacts, message, agenda, rendez-vous, rappel, réveil, minuteur, notifications, batterie, listes, réglages"
+private const val PHONE_ABOUT = "agir sur ce téléphone : lampe, volume, musique, ouvrir une application, itinéraire, lieux autour, texte copié, appeler, contacts, message, agenda, rendez-vous, rappel, réveil, minuteur, notifications, batterie, listes, réglages"
 internal fun phoneConnector(off: Set<String>) = Connector(PHONE, "Téléphone", PHONE_ABOUT, tools = PHONE_TOOLS, off = off)
 /** Ces résultats contiennent des données personnelles : rien ne part ensuite vers un serveur sans accord. */
-internal val PRIVATE_TOOLS = setOf("agenda", "contact", "appeler", "notifications", "liste", "message")
+internal val PRIVATE_TOOLS = setOf("agenda", "contact", "appeler", "notifications", "liste", "message", "presse_papiers")
 internal const val NOTICES = "notifications"
 
-class Phone(private val context: Context, private val vault: Vault, private val performer: Performer) {
+class Phone(private val context: Context, private val vault: Vault, private val performer: Performer, private val whereabouts: fr.minot.place.Whereabouts) {
     /** Autorisation Android qui manque pour cet outil, ou null. */
     fun missing(tool: String, arguments: JSONObject = JSONObject()): String? {
         val need = when (tool) {
             "agenda" -> Manifest.permission.READ_CALENDAR
             "contact" -> Manifest.permission.READ_CONTACTS
             "appeler", "message" -> if (arguments.optString("qui").let { it.isBlank() || isNumber(it) }) return null else Manifest.permission.READ_CONTACTS
-            "notifications" -> return if (context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)) null else NOTICES
+            "position" -> fr.minot.place.Whereabouts.NEED
+            "notifications", "musique_en_cours" -> return if (context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)) null else NOTICES
             "rappel" -> if (android.os.Build.VERSION.SDK_INT < 33) return null else Manifest.permission.POST_NOTIFICATIONS
             else -> return null
         }
@@ -98,6 +103,10 @@ class Phone(private val context: Context, private val vault: Vault, private val 
                 "musique" -> music(a.optString("action").fold(), a.optString("titre")).let { done(it.first, it.second) }
                 "ouvrir_application" -> { val app = findApp(a.optString("nom")); if (app == null) done("Aucune application « ${a.optString("nom")} » sur ce téléphone.", false) else { context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.second).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); done("J’ouvre ${app.first}.") } }
                 "itineraire" -> { val place = Uri.encode(a.optString("lieu")); if (view("google.navigation:q=$place") || view("geo:0,0?q=$place")) done("J’ouvre le trajet vers ${a.optString("lieu")}.") else done("Aucune application de cartes n’a répondu.", false) }
+                "lieux_autour" -> a.optString("quoi").let { what -> if (view("geo:0,0?q=" + Uri.encode(what))) done("Je montre sur la carte : $what.") else done("Aucune application de cartes n’a répondu.", false) }
+                "position" -> whereabouts.find().let { if (it != null) done("Tu es à ${it.label}, ou tout près.") else done(if (whereabouts.off) "La localisation est coupée dans Android." else "Android ne donne pas de position pour l’instant.", false) }
+                "presse_papiers" -> copied().let { if (it == null) done("Rien n’est copié.", false) else done(it) }
+                "musique_en_cours" -> done(playing())
                 "appeler" -> { val (number, note) = number(a.optString("qui")); if (number == null) done(note, false) else { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); done("$note est prêt à être appelé : touche le bouton vert.") } }
                 "contact" -> contacts(a.optString("nom")).let { found -> if (found.isEmpty()) done("Aucun contact « ${a.optString("nom")} ».", false) else done(found.joinToString("\n") { "- ${it.first} : ${it.second}" }) }
                 "agenda" -> done(calendar(a.optString("debut"), a.optInt("jours", 1).coerceIn(1, 60)))
@@ -217,12 +226,28 @@ class Phone(private val context: Context, private val vault: Vault, private val 
         if (next.isEmpty()) return if (action == "lire") "Ta liste $key est vide." else "Liste $key vidée."
         return "**Liste $key** (${next.size})\n" + next.joinToString("\n") { "- $it" }
     }
+    /** Android ne le donne qu’à l’application affichée, et le signale à l’écran. */
+    suspend fun copied(): String? = withContext(Dispatchers.Main) {
+        runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()?.trim()?.take(20_000)?.takeIf { it.isNotEmpty() }
+    }
+    private fun playing(): String {
+        val sessions = context.getSystemService(android.media.session.MediaSessionManager::class.java)?.getActiveSessions(ComponentName(context, Inbox::class.java)).orEmpty()
+        val now = sessions.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: return "Aucune musique en cours."
+        val title = now.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE); val artist = now.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
+        return if (title.isNullOrBlank()) "Quelque chose joue, mais l’application ne dit pas quoi." else "C’est « $title »" + (if (artist.isNullOrBlank()) "" else ", de $artist") + "."
+    }
+    private fun network(): String {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val now = manager?.getNetworkCapabilities(manager.activeNetwork ?: return " Pas de réseau.") ?: return " Pas de réseau."
+        return if (now.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) " Connecté en Wi-Fi." else if (now.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) " Connecté en réseau mobile." else " Connecté."
+    }
     private fun health(): String {
         val battery = context.getSystemService(BatteryManager::class.java)
         val free = StatFs(context.filesDir.path).let { it.availableBytes to it.totalBytes }
         val charge = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 0
         val left = if (android.os.Build.VERSION.SDK_INT >= 28 && battery?.isCharging == true) battery.computeChargeTimeRemaining().takeIf { it > 60_000 }?.let { " Pleine dans environ ${spell((it / 60_000 * 60).toInt())}." }.orEmpty() else ""
-        return "Batterie à $charge %" + (if (battery?.isCharging == true) ", en charge." else ".") + left + " ${free.first / 1_000_000_000} Go libres sur ${free.second / 1_000_000_000}."
+        return "Batterie à $charge %" + (if (battery?.isCharging == true) ", en charge." else ".") + left + " ${free.first / 1_000_000_000} Go libres sur ${free.second / 1_000_000_000}." + network() +
+            when (context.getSystemService(AudioManager::class.java)?.ringerMode) { AudioManager.RINGER_MODE_SILENT -> " En silencieux."; AudioManager.RINGER_MODE_VIBRATE -> " En vibreur."; else -> "" }
     }
     private fun settings(page: String): String {
         val (action, name) = when {

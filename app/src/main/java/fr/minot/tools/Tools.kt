@@ -30,7 +30,7 @@ private const val MARK = "CONNECTEUR:"
 /** Outils annoncés au modèle. Formulation mesurée avec Gemma 4 E4B, voir docs/ARCHITECTURE.md. */
 internal fun toolsPrompt(connectors: List<Connector>, web: Boolean): String = buildString {
     append("Tu disposes d’outils. Pour en utiliser un, réponds uniquement par une seule de ces lignes, sans rien d’autre :\n")
-    connectors.forEach { append(MARK).append(' ').append(it.id).append(" (").append(it.about.take(230)).append(")\n") }
+    connectors.forEach { append(MARK).append(' ').append(it.id).append(" (").append(it.about.take(if (it.id == PHONE) 400 else 230)).append(")\n") }
     if (web) append(fr.minot.web.SEARCH_MARK).append(" mots-clés précis (tout autre fait à vérifier sur Internet)\n")
     append("Choisis d’abord le connecteur qui correspond à la demande").append(if (web) " ; RECHERCHE seulement si aucun ne correspond. " else ". ")
     if (connectors.any { it.id == PHONE }) append("Sans connecteur, tu ne peux rien faire sur le téléphone : ne dis jamais qu’une action est faite, utilise-le.")

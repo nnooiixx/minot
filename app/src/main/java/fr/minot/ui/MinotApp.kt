@@ -218,7 +218,7 @@ fun MinotApp(incoming:Incoming?=null, smooth:(Boolean)->Unit={}, handled:()->Uni
                                 drafts[chat.state.value.current.id]=example
                                 home()
                             },::home)
-                            Page.Memory -> MemoryPage(app,chatState.recent.size,busy,chat::deleteAll,::home)
+                            Page.Memory -> MemoryPage(app,chatState.recent.size,busy,chat::deleteAll,::home,chat::startLearning)
                             Page.Shelf -> catalog.firstOrNull { it.model.role==ModelRole.MEANING }.let { m -> ShelfPage(app,m,{ m?.let { fetch(it.model) } },{ m?.let { models.cancel(it.model) } },::home) }
                             Page.Bench -> BenchPage(active?.takeIf { it.downloaded }?.model,busy) { page=Page.Settings }
                             Page.Detector -> DetectorPage(catalog,busy,::fetch,{ models.cancel(it) },{ item ->

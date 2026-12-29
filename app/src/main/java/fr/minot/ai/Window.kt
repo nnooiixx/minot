@@ -78,7 +78,7 @@ internal data class Rooms(
 internal fun roomsFor(window: Int, fast: Boolean, exact: Boolean = true): Rooms {
     if (window <= SMALL_WINDOW) {
         val reading = ((window - 700) * 3 / 2).coerceIn(700, if (window > 2000) 5200 else 1200)
-        return Rooms(reading, reading.coerceAtMost(3600), if (window > 2000) 1200 else 0, 1600, 1400, 220)
+        return Rooms(reading, reading.coerceAtMost(3600), if (window > 2000) 1200 else 0, 1600, if (window > 2000) 1400 else 700, 220)
     }
     // GPU imprécis : des extraits courts restent dans la zone où les chiffres sont sûrs.
     val reading = if (exact && fast && window > 40_000) minOf(window * 2, 60_000) else minOf(window * 5 / 4, if (!exact) 5200 else if (fast) 36_000 else if (window > 40_000) 24_000 else 9000)

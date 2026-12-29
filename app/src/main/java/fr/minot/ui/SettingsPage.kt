@@ -126,7 +126,8 @@ fun SettingsPage(app: MinotApplication, call: CallViewModel, list: List<ModelUiS
                         Heading("Confidentialité")
                         Text("Chat, dictée, voix, photos et documents sont traités sur ton téléphone. Une recherche envoie seulement ses mots, choisis par Groak, à Exa ou Parallel (méthode rapide), Brave (si tu as une clé), DuckDuckGo, Qwant ou Wikipédia. Exa et Parallel peuvent conserver les recherches. Groak ouvre aussi certaines pages trouvées. La météo envoie seulement le nom de la ville à Open-Meteo, ou sa position à l’institut norvégien. " +
                             "Les services branchés dans Connecteurs reçoivent ce que tu acceptes de leur envoyer. Ces sites voient ton adresse IP. Le catalogue (Hugging Face) et les mises à jour (GitHub) utilisent aussi Internet.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
-                        Caption("Police Geist, licence SIL OFL 1.1")
+                        Text("Ta ville est trouvée sur le téléphone, avec une position approximative qui n’est ni envoyée ni enregistrée. Son nom peut partir dans une recherche ; la météo reçoit les coordonnées de la ville, pas les tiennes. Ce que Groak apprend de toi reste ici, chiffré.", style = fonts.bodyMedium, color = colors.onSurfaceVariant)
+                        Caption("Police Geist, licence SIL OFL 1.1 · Villes GeoNames, CC BY 4.0")
                     }
                 }
                 Spacer(Modifier.height(24.dp))

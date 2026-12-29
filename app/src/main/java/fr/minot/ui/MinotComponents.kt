@@ -42,7 +42,7 @@ enum class Glyph {
     PAUSE, CHECK, SEARCH, COPY, TRASH, DOWNLOAD, ARROW, MODELS,
     SETTINGS, REFRESH, LOCK, DEVICE, EDIT,
     CAMERA, IMAGE, FILE, CALL, HANGUP, BRAIN, MUTE, GAUGE, TURN,
-    SHARE, PIN, SOUND, BOOKS, CLOCK, MORE, GLOBE, EYE, BOLT, HEART, PLUG, BELL
+    SHARE, PIN, SOUND, BOOKS, CLOCK, MORE, GLOBE, EYE, BOLT, HEART, PLUG, BELL, PLACE
 }
 
 @Composable
@@ -54,6 +54,7 @@ fun Mark(glyph: Glyph, tint: Color = colors.onSurface, size: Dp = 22.dp) {
             drawRect(tint,Offset(l,t),Size(round((x+w)*cell)-l,round((y+h)*cell)-t))
         }
         when(glyph) {
+            Glyph.PLACE -> { r(3,1,6);r(2,2,2,5);r(8,2,2,5);r(5,4,2,2);r(3,7,2,2);r(7,7,2,2);r(4,8,4,2);r(5,10,2,1) }
             Glyph.BACK -> { r(1,5,10,2); for(i in 0..3){r(2+i,4-i,2);r(2+i,7+i,2)} }
             Glyph.DOWN -> for(i in 0..3){r(2+i,4+i,2);r(8-i,4+i,2)}
             Glyph.NEXT -> for(i in 0..3){r(4+i,2+i,2,2);r(4+i,8-i,2,2)}

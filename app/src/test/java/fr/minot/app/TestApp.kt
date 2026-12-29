@@ -43,7 +43,11 @@ class FakeEngine : ChatEngine {
         if (request.thinking > 0) request.onThought("Je compte les pattes puis les têtes.")
         answer(request).forEachIndexed { index, text -> emit(text); if (index == 0) gate?.await() }
     }
+    /** Réponse aux travaux de fond, ou null pour les réponses habituelles. */
+    var once: (String, String) -> String? = { _, _ -> null }
+    val asked = mutableListOf<Pair<String, String>>()
     override suspend fun once(system: String, prompt: String, maxOutputTokens: Int): String {
+        asked += system to prompt; once(system, prompt)?.let { return it }
         if ("enquête" in system) return "1. Météo Marseille hiver\n- \"Mistral Marseille\"\nPort de Marseille soleil\nMarseille température"
         if (system == fr.minot.docs.PART_SYSTEM) { digests += prompt; return "Notes de la partie ${digests.size}." }
         summaries += prompt; return "Résumé : la discussion portait sur Marseille." }

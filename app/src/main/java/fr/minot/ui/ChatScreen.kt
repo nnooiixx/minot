@@ -145,10 +145,12 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                 val name=remember(state.current.id) { app.facts.firstName }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val tall=maxHeight
-                    val last=state.recent.firstOrNull()?.takeIf { installed && !private }
+                    // Proposé une seule fois, quand il y a déjà quelque chose à apprendre.
+                    val offer=installed && !private && !options.learn && !options.offered && state.recent.size>=2
+                    val last=state.recent.firstOrNull()?.takeIf { installed && !private && !offer }
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min=tall),verticalArrangement=Arrangement.SpaceBetween) {
                         // Clavier ouvert : le décor s’efface pour laisser la place au texte.
-                        val stage=(tall-(if(!installed) 330.dp else if(private) 262.dp else 334.dp)-(if(last!=null) 76.dp else 0.dp)).coerceIn(0.dp,300.dp)
+                        val stage=(tall-(if(!installed) 330.dp else if(private) 262.dp else 334.dp)-(if(offer) 112.dp else if(last!=null) 76.dp else 0.dp)).coerceIn(0.dp,300.dp)
                         if(stage>84.dp) Box(Modifier.fillMaxWidth().height(stage),contentAlignment=Alignment.BottomCenter) {
                             Horizon(Modifier.matchParentSize())
                             Mascot(Modifier.padding(bottom=stage*.09f).size(stage*.68f).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },null,onClickLabel="Saluer Groak") { touch.confirm();tickled++ },
@@ -162,6 +164,15 @@ fun ChatPage(chat:ChatViewModel,state:ChatUiState,voice:VoiceViewModel,mic:Voice
                                 if(downloading) Text("Préparation de "+fullName,Modifier.padding(bottom=12.dp),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
                                 if(selected!=null) Box(Modifier.appear(2)) { SetupModel(selected,go.models,go.transfer) }
                             } else {
+                                if(offer) {
+                                    Column(Modifier.fillMaxWidth().appear(2).clip(MaterialTheme.shapes.medium).background(colors.primaryContainer).padding(start=14.dp,end=6.dp,top=11.dp,bottom=2.dp)) {
+                                        Text("Je peux apprendre à te connaître",style=fonts.titleMedium)
+                                        Text("Au fil des discussions, et sur ce téléphone seulement.",Modifier.padding(top=2.dp),style=fonts.bodySmall,color=colors.onSurfaceVariant)
+                                        Row { TextButton(onClick={ touch.confirm();chat.startLearning() },contentPadding=PaddingValues(end=14.dp)) { Text("Activer") }
+                                            TextButton(onClick={ app.settings.update { it.copy(offered=true) } }) { Text("Non merci") } }
+                                    }
+                                    Spacer(Modifier.height(9.dp))
+                                }
                                 last?.let { thread ->
                                     Row(Modifier.fillMaxWidth().appear(2).tile(colors.primaryContainer,enabled=typing && !state.busy,label="Reprendre la discussion") {go.resume(thread.id)}.padding(horizontal=14.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
@@ -460,8 +471,8 @@ private fun Messages(chat:ChatViewModel,state:ChatUiState,typing:Boolean,edit:(S
                             if(last && !m.fromUser) { Spacer(Modifier.weight(1f));Mascot(Modifier.size(if(m.card!=null) 72.dp else 46.dp),if(state.aloud==m.id) Mood.SPEAKING else if(state.error!=null) Mood.SAD else remember(m.card) { skyMood(m.card) } ?: Mood.IDLE,mouth={ if(state.aloud==m.id) chatter() else 0f }) }
                         } else Action(Glyph.MORE,"Outils du message",tint=colors.outline) { touch.tick();tools=true }
                     }
-                    if(last && !m.fromUser && !state.busy && state.ask==null && state.action==null) follows(m,question).takeIf { it.isNotEmpty() }?.let { list ->
-                        FollowRow(list,typing) { f -> touch.confirm();chat.send(f.order,quest=f.quest) }
+                    if(last && !m.fromUser && !state.busy && state.ask==null && state.action==null) (if(m.choices.isNotEmpty()) m.choices.map { Follow(it,it) } else follows(m,question)).takeIf { it.isNotEmpty() }?.let { list ->
+                        FollowRow(list,typing) { f -> touch.confirm();chat.send(f.order,quest=f.quest,decided=m.choices.isNotEmpty()) }
                     }
                 }
             }

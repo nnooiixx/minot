@@ -207,7 +207,8 @@ class ConversationTest {
 
     @Test fun weatherAnswersWithoutTheModel() {
         app.sky = true; app.settings.update { it.copy(web = WebMode.AUTO) }
-        say("Quel temps fait-il ?")
+        // La position a son propre test : ici, elle est coupée dans Connecteurs.
+        app.settings.update { it.copy(phoneOff = setOf("position", "lieux_autour")) }; say("Quel temps fait-il ?")
         assertTrue(chat.state.value.current.messages.last().text.startsWith("Pour quelle ville"))
         say("Marseille")
         val card = fr.minot.web.forecastFrom(chat.state.value.current.messages.last().card!!)!!

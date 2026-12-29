@@ -64,7 +64,7 @@ class ToolsTest {
         assertEquals(listOf(true, false), tools.map { it.safe }); assertTrue(tools[0].params.first { it.name == "flyFrom" }.required); assertEquals("texte", tools[0].params.first { it.name == "returnDate" }.kind)
         out.resolve("step.txt").writeText(stepPrompt(Connector("vols", "Vols", "", tools = tools, off = setOf("feedback-to-devs")), "vol pour Lisbonne"))
         out.resolve("phone.txt").writeText(stepPrompt(phoneConnector(emptySet()), "lampe"))
-        out.resolve("system.txt").writeText(fr.minot.memory.systemPrompt(emptyList(), "", false, java.util.Date(now), tools = true, connectors = listOf(phoneConnector(emptySet())) + READY.take(3).map { Connector(it.id, it.name, it.about) }))
+        out.resolve("system.txt").writeText(fr.minot.memory.systemPrompt(emptyList(), "", false, java.util.Date(now), tools = true, asks = true, moment = true, connectors = listOf(phoneConnector(emptySet())) + READY.take(3).map { Connector(it.id, it.name, it.about) }))
     }
 
     @Test fun protocolWithSessionStreamAndRecovery() = runBlocking {

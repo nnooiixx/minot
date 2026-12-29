@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Fact(val id: Long, val text: String)
+/** [learned] : compris au fil des discussions, sans demande explicite. */
+data class Fact(val id: Long, val text: String, val learned: Boolean = false)
 
 internal sealed interface MemoryOrder {
     data class Keep(val text: String) : MemoryOrder
@@ -48,7 +49,7 @@ class FactStore(private val vault: Vault, private val scope: CoroutineScope, pri
     fun load() = scope.launch(io) {
         try {
             val raw = vault.read(FILE)
-            val saved = if (raw == null) emptyList() else JSONArray(String(raw)).let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { Fact(it.getLong("id"), it.getString("text")) } } }
+            val saved = if (raw == null) emptyList() else JSONArray(String(raw)).let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { Fact(it.getLong("id"), it.getString("text"), it.optBoolean("learned")) } } }
             mutable.value = (saved + mutable.value).distinctBy { it.id }
             readable = true
         } catch (_: Exception) { readable = vault.keyLost }
@@ -56,13 +57,20 @@ class FactStore(private val vault: Vault, private val scope: CoroutineScope, pri
 
     fun add(text: String): Fact {
         val clean = text.trim().take(240)
-        mutable.value.firstOrNull { it.text.fold() == clean.fold() }?.let { return it }
+        mutable.value.firstOrNull { it.text.fold() == clean.fold() }?.let { old -> return if (old.learned) old.copy(learned = false).also { asked -> set(mutable.value.map { if (it.id == old.id) asked else it }) } else old }
         val fact = Fact(maxOf(System.currentTimeMillis(), (mutable.value.maxOfOrNull { it.id } ?: 0L) + 1), clean)
         // Un seul prénom à la fois.
         val kept = if (clean.startsWith("Prénom : ")) mutable.value.filterNot { it.text.startsWith("Prénom : ") } else mutable.value
-        set((kept + fact).takeLast(MAX))
+        val asked = (kept.filterNot { it.learned } + fact).takeLast(MAX)
+        set(kept.filter { it.learned } + asked)
         return fact
     }
+    /** Ajoute ce que Groak a compris. Renvoie vrai si quelque chose a changé. */
+    fun learn(texts: List<String>): Boolean {
+        val next = merged(mutable.value, texts, System.currentTimeMillis(), LEARNED)
+        return (next != mutable.value).also { if (it) set(next) }
+    }
+    fun forgetLearned() = set(mutable.value.filterNot { it.learned })
     fun edit(id: Long, text: String) = set(mutable.value.map { if (it.id == id) it.copy(text = text.trim().take(240)) else it }.filter { it.text.isNotEmpty() })
     fun remove(id: Long) = set(mutable.value.filterNot { it.id == id })
     fun clear() = set(emptyList())
@@ -71,10 +79,10 @@ class FactStore(private val vault: Vault, private val scope: CoroutineScope, pri
         mutable.value = list
         scope.launch(io) {
             if (!readable) return@launch
-            runCatching { vault.write(FILE, JSONArray(mutable.value.map { JSONObject().put("id", it.id).put("text", it.text) }).toString().toByteArray()) }
+            runCatching { vault.write(FILE, JSONArray(mutable.value.map { JSONObject().put("id", it.id).put("text", it.text).put("learned", it.learned) }).toString().toByteArray()) }
         }
     }
-    private companion object { const val NAME = "Prénom : "; const val FILE = "facts"; const val MAX = 40 }
+    private companion object { const val NAME = "Prénom : "; const val FILE = "facts"; const val MAX = 40; const val LEARNED = 60 }
 }
 
 /** Jetons facultatifs (Hugging Face, Brave). Chiffrés comme le reste, jamais affichés en entier. */

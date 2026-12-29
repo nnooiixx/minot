@@ -25,6 +25,8 @@ data class ChatMessage(
     val quest: Boolean = false,
     /** Outils utilisés pour répondre. */
     val uses: List<fr.minot.tools.Use> = emptyList(),
+    /** Réponses proposées à une question posée par Groak. */
+    val choices: List<String> = emptyList(),
 )
 
 data class ThreadData(
@@ -37,16 +39,18 @@ data class ThreadData(
     /** Nom choisi par l’utilisateur. */
     val name: String = "",
     val pinned: Boolean = false,
+    /** Dernier message relu pour apprendre à connaître l’utilisateur. */
+    val learned: Long = 0L,
 ) {
     val title get() = name.ifBlank { null } ?: messages.firstOrNull()?.text?.trim()?.replace('\n', ' ')?.take(72).orEmpty()
 }
 
 internal fun ThreadData.toJson(): String = JSONObject()
-    .put("v", 1).put("id", id).put("summary", summary).put("summarized", summarized).put("updated", updated).put("name", name).put("pinned", pinned)
+    .put("v", 1).put("id", id).put("summary", summary).put("summarized", summarized).put("updated", updated).put("name", name).put("pinned", pinned).put("learned", learned)
     .put("messages", JSONArray().apply {
         messages.forEach { m ->
             put(JSONObject().put("id", m.id).put("text", m.text).put("user", m.fromUser).put("web", m.web)
-                .put("notice", m.notice).put("memo", m.memo).put("thought", m.thought).put("card", m.card).put("quest", m.quest)
+                .put("notice", m.notice).put("memo", m.memo).put("thought", m.thought).put("card", m.card).put("quest", m.quest).put("choices", JSONArray(m.choices))
                 .put("uses", JSONArray(m.uses.map { u -> JSONObject().put("connector", u.connector).put("tool", u.tool).put("input", u.input).put("output", u.output.take(4000)).put("ok", u.ok).put("private", u.private) }))
                 .put("sources", JSONArray().apply { m.sources.forEach { s ->
                     put(JSONObject().put("title", s.title).put("url", s.url).put("excerpt", s.excerpt).put("date", s.date).put("icon", s.icon))
@@ -63,7 +67,7 @@ private fun JSONObject.textOrNull(key: String) = if (isNull(key)) null else optS
 internal fun threadFromJson(raw: String): ThreadData {
     val root = JSONObject(raw)
     return ThreadData(
-        id = root.getLong("id"), summary = root.optString("summary"), summarized = root.optLong("summarized"), updated = root.optLong("updated"), name = root.optString("name"), pinned = root.optBoolean("pinned"),
+        id = root.getLong("id"), summary = root.optString("summary"), summarized = root.optLong("summarized"), updated = root.optLong("updated"), name = root.optString("name"), pinned = root.optBoolean("pinned"), learned = root.optLong("learned"),
         messages = root.getJSONArray("messages").objects().map { m ->
             ChatMessage(m.getLong("id"), m.getString("text"), m.getBoolean("user"), m.optBoolean("web"),
                 m.optJSONArray("sources").objects().map { Source(it.getString("title"), it.getString("url"), it.getString("excerpt"), it.textOrNull("date"), it.textOrNull("icon")) },
@@ -72,7 +76,8 @@ internal fun threadFromJson(raw: String): ThreadData {
                     Kind.entries.firstOrNull { it.name == f.optString("kind") }?.let { Attachment(it, f.getString("key"), f.getString("name"), f.optInt("pages"), f.optString("text")) }
                 },
                 m.textOrNull("memo"), m.textOrNull("thought"), m.textOrNull("card"), m.optBoolean("quest"),
-                m.optJSONArray("uses").objects().map { u -> fr.minot.tools.Use(u.optString("connector"), u.optString("tool"), u.optString("input"), u.optString("output"), u.optBoolean("ok"), u.optBoolean("private")) })
+                m.optJSONArray("uses").objects().map { u -> fr.minot.tools.Use(u.optString("connector"), u.optString("tool"), u.optString("input"), u.optString("output"), u.optBoolean("ok"), u.optBoolean("private")) },
+                m.optJSONArray("choices")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty())
         },
     )
 }

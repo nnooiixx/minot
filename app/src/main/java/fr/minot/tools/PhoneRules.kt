@@ -21,6 +21,9 @@ private val media = rx("""^(?:(?:met(?:s|tre) )?(?:la musique )?(?:en |sur )?pau
 private val song = rx("""^(?:joue[rz]?|met(?:s|tre)|lance[rz]?|[ée]couter)(?:-moi)? (?:de la musique (?:de |d')|la (?:chanson|musique) (?:de |d')?|la playlist |l'album |une chanson (?:de |d'))(.{2,60})$""")
 private val launch = rx("""^(?:ouvre|ouvrir|lance[rz]?|d[ée]marre[rz]?)(?:-moi)? (?:l'application |l'appli |l'app )?(.{2,34})$""")
 private val route = rx("""^(?:(?:emm[èe]ne|am[èe]ne|guide|conduis)[- ]moi|itin[ée]raire|navigue[rz]?|(?:le |montre-moi le |donne-moi le )?(?:chemin|trajet)) (?:pour (?:aller )?)?(?:(?:jusqu')?(?:à |au |aux )|vers |chez )(.{2,90})$""")
+private val where = rx("""^(?:o[ùu] (?:suis-je|est-ce que je suis|je suis|on est)|je suis o[ùu]|(?:je suis|on est|suis-je) dans quelle ville|dans quelle ville (?:suis-je|je suis|est-ce que je suis|on est))(?: (?:en ce moment|l[àa]|actuellement))?$""")
+private val nearby = rx("""^(?:(?:trouve|cherche|montre|donne|indique)[rz]?(?:-moi)? |(?:o[ùu] (?:est|sont|se trouve(?:nt)?|y a-t-il|il y a|trouver|je peux trouver)|(?:est-ce qu')?il y a|y a-t-il|je cherche|je veux) )?(?:un |une |des |le |la |les |l'|du |de la )?(.{3,50}?) (?:(?:le |la |les )?plus proches?(?: de moi| d'ici)?|(?:tout |juste )?(?:pr[èe]s|autour) (?:de moi|d'ici)|[àa] (?:proximit[ée]|c[ôo]t[ée])(?: de moi)?|dans (?:le|mon) (?:coin|quartier)|aux? alentours)$""")
+private val tune = rx("""^(?:c'est quoi|quelle est|c'est qui|quel est) (?:cette |la |ce |le )?(?:musique|chanson|morceau|titre)(?: (?:qui passe|en cours|l[àa]|que j'[ée]coute))?$""")
 private val dial = rx("""^(?:appelle[rz]?|appeler|t[ée]l[ée]phoner? (?:à|au)|passe un appel à) (?!moi\b|ça\b|cela\b|un\b|une\b|les?\b(?! \d)|la\b|l'|[cç]e|cette)([+\d][\d .]{1,18}|\p{L}[\p{L}'-]*(?: \p{L}[\p{L}'-]*){0,2})$""")
 private val battery = rx("""^(?:(?:il me |me )?reste(?: combien)?(?: de)? batterie|combien (?:de batterie|(?:il (?:me )?)?reste(?:-t-il)?(?: de| la)? batterie).{0,18}|j'ai combien de batterie|(?:quel est )?(?:le |mon )?(?:niveau|pourcentage|[ée]tat) de (?:la |ma )?batterie|(?:l')?[ée]tat (?:du|de mon) t[ée]l[ée]phone|(?:il me reste )?combien (?:d'espace|de stockage|de place)(?: libre| il me reste| me reste-t-il)?(?: sur (?:le|mon) t[ée]l[ée]phone)?)$""")
 private val addTo = rx("""^(?:r?ajoute[rz]?|met(?:s|tre)|note[rz]?|marque[rz]?) (.{2,120}?) (?:à|sur|dans) (?:ma liste|la liste (?=de courses|des courses|de t[âa]ches))(?: (?:de |des |d')?(.{2,30}))?$""")
@@ -51,6 +54,9 @@ internal fun phoneOrder(input: String, now: Long = System.currentTimeMillis(), c
     wipe.find(text)?.let { return order("liste", "action" to "vider", "liste" to listName(it.groupValues[1])) }
     panel.find(text)?.takeIf { it.groupValues[1].isNotEmpty() || it.groupValues[2].isNotEmpty() }?.let { return order("reglages", "page" to it.groupValues[2].lowercase()) }
     route.find(text)?.let { return order("itineraire", "lieu" to it.groupValues[1]) }
+    if (where.matches(text)) return order("position")
+    if (tune.matches(text)) return order("musique_en_cours")
+    nearby.find(text)?.takeIf { m -> m.groupValues[1].split(' ').size < 6 && !rx("""quoi|que |qui |faire|[ée]v[ée]nement|meilleur|bons?\b|bonnes?\b|ouvert|garde|pas cher|sympa|avis""").containsMatchIn(m.groupValues[1]) }?.let { return order("lieux_autour", "quoi" to it.groupValues[1]) }
     dial.find(text)?.let { return order("appeler", "qui" to it.groupValues[1]) }
     if (battery.matches(text)) return order("etat")
     if (inbox.matches(text) || !capable && digest.matches(text)) return order("notifications")

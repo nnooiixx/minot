@@ -15,6 +15,8 @@ import fr.minot.ai.*
 import fr.minot.docs.*
 import fr.minot.live.*
 import fr.minot.memory.*
+import fr.minot.place.Place
+import fr.minot.place.Whereabouts
 import fr.minot.search.credit
 import fr.minot.search.shelfPrompt
 import fr.minot.web.*
@@ -131,14 +133,41 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun agentFor(model:AiModel)=model.sizeBytes>AGENT && app.settings.options.value.web!=WebMode.NEVER && !mutable.value.current.private
     /** Place disponible et consignes d’un message. Même calcul pour la lecture à l’avance et pour la vraie question. */
     private suspend fun brief(model:AiModel,thread:ThreadData,oral:Boolean,making:Boolean,deep:Boolean,agent:Boolean,kit:List<Connector>,pace:Pace):Brief {
+        val able=model.sizeBytes>AGENT && !making && !deep
         val options=app.settings.options.value
         val limit=withContext(Dispatchers.IO) { engine.contextTokens(model) }
         val fast=engine.status.value.accelerator!=Accelerator.CPU && pace.smooth
         val exact=engine.status.value.accelerator!=Accelerator.GPU || engine.precision(model)!=Precision.LOOSE
         val rooms=roomsFor(limit,fast,exact)
         val thinking=if(options.think && !oral && !making && !deep && pace.smooth && withContext(Dispatchers.IO) { engine.thinks(model) }) minOf(1024,limit/4) else 0
-        val facts=if(options.memory && !thread.private) app.facts.facts.value else emptyList()
-        return Brief(limit,fast,exact,rooms,thinking,systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary,tools=agent,connectors=if(making) emptyList() else kit))
+        val facts=if(thread.private) emptyList() else known(thread.id,rooms.facts)
+        return Brief(limit,fast,exact,rooms,thinking,systemPrompt(facts,thread.summary,oral,factRoom=rooms.facts,summaryRoom=rooms.summary,tools=agent,connectors=if(making) emptyList() else kit,asks=able && !oral,moment=able && options.moment))
+    }
+    /** Souvenirs appris que cette discussion a sous les yeux. La liste ne change plus ensuite : le modèle devrait tout relire. */
+    private var portrait:Pair<Long,Set<Long>>?=null
+    private fun memories():List<Fact> { val options=app.settings.options.value; return app.facts.facts.value.filter { if(it.learned) options.learn else options.memory } }
+    private fun known(thread:Long, room:Int):List<Fact> {
+        val all=memories()
+        val seen=portrait?.takeIf { it.first==thread }?.second ?: profile(all,room).first.filter { it.learned }.map { it.id }.toSet().also { portrait=thread to it }
+        return all.filter { it.learned && it.id in seen }+all.filterNot { it.learned }
+    }
+
+    // Position
+    /** Refusée une fois : Groak ne redemande pas avant sa prochaine ouverture. */
+    private var declined=false
+    private val locates:Boolean get() { val o=app.settings.options.value; return o.actions && "position" !in o.phoneOff }
+    /** Ville du téléphone. Attendue seulement quand la question en dépend. */
+    private suspend fun here(needed:Boolean):Place? {
+        if(!locates) return null
+        val find=app.whereabouts
+        if(!needed) { if(find.allowed && find.known==null) app.scope.launch { find.find() }; return find.known }
+        if(!find.allowed) {
+            if(declined) return null
+            if(!pass(gateFor(Whereabouts.NEED)) || !find.allowed) { declined=true; return null }
+        }
+        find.known?.let { return it }
+        mutable.update { it.copy(webStatus="Groak cherche où tu es…") }
+        return try { find.find() } finally { mutable.update { it.copy(webStatus=null) } }
     }
 
     fun dismissError() { mutable.update { it.copy(error = null) } }
@@ -152,7 +181,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         unfinished=null
         hush()
         mutable.value = s.copy(current=target,error=null,ask=null,action=null,attached=emptyList())
-        if(left.private) history.delete(left) else summarize(left,Long.MAX_VALUE)
+        if(left.private) history.delete(left) else afterwards(left,Long.MAX_VALUE)
         if(id==null && background?.isActive!=true) preload()
     }
     fun delete(id: Long) {
@@ -356,20 +385,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         unfinished?.let { it.trimEnd('?',' ','.')+" "+input }?.let { joined -> weatherAsk(joined)?.takeIf { it.place!=null }?.let { return joined to it } }
         val follow=if(last!=null) Regex("""(?i)^et (?=demain|apr[èe]s|ce |cette |le |la semaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|pour |à )(?:pour )?(.+)$""").find(input.trim())?.let { "météo "+it.groupValues[1] } else null
         val ask=weatherAsk(follow ?: input) ?: return null
-        val home=last?.place?.takeIf { follow!=null } ?: app.facts.facts.value.takeIf { app.settings.options.value.memory }?.firstNotNullOfOrNull {
-            Regex("""(?i)(?:habite|vis|ville)[^.,]{0,14}?(?: à | : | sur | en )([\p{L}' -]{2,40})""").find(it.text.replace('’','\''))?.groupValues?.get(1)?.trim() }
-        return input to ask.copy(place=ask.place ?: home)
+        return input to ask.copy(place=ask.place ?: last?.place?.takeIf { follow!=null } ?: if(locates && app.whereabouts.allowed) null else home())
     }
+    private fun home():String? = memories().firstNotNullOfOrNull {
+            Regex("""(?i)(?:habite|vis|ville)[^.,]{0,14}?(?: à | : | sur | en )([\p{L}' -]{2,40})""").find(it.text.replace('’','\''))?.groupValues?.get(1)?.trim() }
     private fun weather(input:String, ask:WeatherAsk, retry:Boolean, oral:Boolean) {
         unfinished=null
-        val place=ask.place ?: return
         val before=mutable.value.current.messages.let { if(retry) it.beforeLastQuestion() else it }
         val question=ChatMessage(history.nextId(),input,true)
-        mutable.update { it.copy(current=it.current.copy(messages=before+question,updated=System.currentTimeMillis()),ask=null,action=null,error=null,replying=true,webStatus="Je regarde le ciel de $place…") }
+        mutable.update { it.copy(current=it.current.copy(messages=before+question,updated=System.currentTimeMillis()),ask=null,action=null,error=null,replying=true,webStatus=ask.place?.let { "Je regarde le ciel de $it…" }) }
         turn=scope.launch {
             var cast:Forecast?=null
-            try { cast=withTimeoutOrNull(20_000) { app.weather.forecast(place,ask.day) } }
-            finally {
+            var lost=false
+            try {
+                val spot=if(ask.place==null) here(true) else null
+                val place=ask.place ?: spot?.name ?: home()
+                lost=place==null
+                mutable.update { it.copy(webStatus="Je regarde le ciel de $place…") }
+                if(place!=null) cast=withTimeoutOrNull(20_000) { if(spot!=null) app.weather.forecast(spot,ask.day) else app.weather.forecast(place,ask.day) }
+            } finally {
                 val found=cast
                 mutable.update { it.copy(replying=false,webStatus=null,current=if(found==null) it.current.copy(messages=before) else it.current) }
                 if(found!=null) {
@@ -379,8 +413,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     if(oral) { spoken.tryEmit(Spoken(answer.id,answer.text)); spoken.tryEmit(Spoken(answer.id,null)) }
                 }
             }
+            if(lost) { unfinished=input; settle(input,"Pour quelle ville ? Dis-moi « Retiens que j’habite à… » et je m’en souviendrai.",oral) }
             // Ville inconnue ou service absent : une recherche ordinaire prend le relais.
-            if(cast==null) send(input,online=true,decided=true,oral=oral,plain=true)
+            else if(cast==null) send(input,online=true,decided=true,oral=oral,plain=true)
         }
     }
 
@@ -419,7 +454,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val deep=quest || cached?.quest==true
         if(!plain && !deep && files.isEmpty() && cached?.files.isNullOrEmpty() && cached?.web!=true && reuse.isEmpty() && query==null && !refused && (online || options.web!=WebMode.NEVER && !previous.current.private))
             weatherFor(input,retry)?.let { (text,ask) ->
-                if(ask.place==null) { unfinished=input; settle(input,"Pour quelle ville ? Dis-moi « Retiens que j’habite à… » et je m’en souviendrai.",oral) }
+                if(ask.place==null && (!locates || declined && !app.whereabouts.allowed)) { unfinished=input; settle(input,"Pour quelle ville ? Dis-moi « Retiens que j’habite à… » et je m’en souviendrai.",oral) }
                 else if(options.web==WebMode.ASK && !online && !retry) { unfinished=null; mutable.update { it.copy(ask=WebAsk(text,files,oral),error=null) } }
                 else weather(input,ask,retry,oral)
                 return true
@@ -464,13 +499,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val thought = StringBuffer()
             // Numéro de l’étape en cours : la réponse affichée porte celui de la dernière, que le moteur garde en mémoire.
             var step=replyId
-            fun publish() { if(answer.isNotBlank()) show(pending + ChatMessage(step,answer.toString(),false,thought=thought.toString().trim().takeIf { it.isNotEmpty() })) }
+            var asks=false
+            fun publish(writing:Boolean=true) {
+                val said=if(asks) inquiry(answer.toString(),writing).let { if(it.text.isBlank() && !writing) Inquiry(answer.toString(),emptyList()) else it } else Inquiry(answer.toString(),emptyList())
+                if(said.text.isNotBlank()) show(pending + ChatMessage(step,said.text,false,choices=said.choices,thought=thought.toString().trim().takeIf { it.isNotEmpty() }))
+            }
             fun note(text:String) { pending=pending.dropLast(1)+pending.last().let { it.copy(notice=listOfNotNull(it.notice,text).joinToString(" ")) } }
             var failed=false
             try {
                 var found=cached?.sources.orEmpty().ifEmpty { reuse }
                 if(reuse.isNotEmpty()) { pending=before+prompt.copy(sources=reuse); show(pending) }
                 var words=query
+                val near=!deep && files.isEmpty() && needsPlace(input)
+                val spot=here(near)
+                if(near && locates && spot==null) note(if(!app.whereabouts.allowed) "Sans ta position." else if(app.whereabouts.off) "Localisation coupée dans Android : Groak ne sait pas où tu es." else "Position introuvable pour l’instant.")
+                val clip=if(files.isEmpty() && options.actions && "presse_papiers" !in options.phoneOff && needsClipboard(input)) app.phone.copied() else null
+                if(clip!=null) { pending=pending.dropLast(1)+pending.last().let { it.copy(uses=it.uses+Use("Téléphone","presse_papiers","Aucune information",clip.take(4000),private=true)) }; show(pending) }
+                // Sans modèle pour choisir les mots, la ville est ajoutée à la recherche.
+                val local=if(near && spot!=null && query==null && plan(input) is WebPlan.Search) searchTerms(input)+" "+spot.name else query
                 suspend fun search(terms:String?) {
                     if(terms!=null) mutable.update { it.copy(webStatus="Recherche : « $terms »") }
                     val result=withTimeoutOrNull(40_000) {
@@ -491,7 +537,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     pending=before+prompt.copy(web=true,sources=found,notice="Cherché : "+searched.joinToString(", ") { "« $it »" }+"."+(if(pages.isEmpty()) " Aucune page utile n’a pu être lue." else ""))
                     show(pending)
                 }
-                if(web && found.isEmpty() && !picks) search(query)
+                if(web && found.isEmpty() && !picks) search(local)
                 mutable.update { it.copy(webStatus=null) }
                 if((web && found.isEmpty() && !suggested && !picks && !agent) || !available) return@launch
 
@@ -503,6 +549,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val brief=brief(model,thread,oral,making,deep,agent,kit,pace)
                 val limit=brief.limit; val fast=brief.fast; val exact=brief.exact; val rooms=brief.rooms
                 val room=rooms.reading
+                asks=capable && !oral && !making && !deep
                 val out=minOf(if(making) APP_TOKENS else pace.maxOutputTokens,if(making) limit/2 else limit/3,if(oral) 260 else Int.MAX_VALUE)
                 val thinking=brief.thinking; val system=brief.system
                 val body=StringBuilder()
@@ -534,6 +581,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
+                if(clip!=null) body.append("Texte copié par l’utilisateur :\n").append(clip.take(room)).append("\nFin du texte copié.\n")
                 val library=if(options.shelf && prompt.files.isEmpty() && found.isEmpty() && app.shelf.docs.value.isNotEmpty() && keywords(input).isNotEmpty())
                     app.finder.inShelf(input,room).first else emptyList()
                 if(library.isNotEmpty()) { body.append(shelfPrompt(library)); note(credit(library)) }
@@ -558,7 +606,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val budget=(limit-roughTokens(system)-roughTokens(asked)-roughTokens(body.toString())-rooms.echo/3-images.size*300-out-thinking-120).coerceIn(0,limit*3/4)
                 val past=recall(before.filter { it.id>thread.summarized || thread.summary.isBlank() },budget)
-                val question=body.toString()+recall(thread,before,past.from,input,rooms.echo,::note)+asked
+                val question=body.toString()+recall(thread,before,past.from,input,rooms.echo,::note)+
+                    (if(thread.private) "" else related(memories().filter { it.learned && it.id !in portrait?.second.orEmpty() },input,rooms.facts/3))+
+                    (if(options.moment && !making && !deep) momentLine(input,spot,capable) else "")+asked
                 show(pending)
                 if(images.isNotEmpty() && model.long) mutable.update { it.copy(webStatus="Groak regarde la photo…") }
                 var turns=past.turns
@@ -650,10 +700,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 ticker.cancel()
                 show(pending)
-                publish()
+                publish(false)
                 mutable.update { it.copy(loading=false,replying=false,webStatus=null,steps=emptyList()) }
                 history.save(mutable.value.current)
-                Live.end(app,answer.toString().takeIf { it.isNotBlank() && options.live && currentCoroutineContext().isActive }?.let { if(mutable.value.current.private) "" else fr.minot.voice.plainText(it).take(400) })
+                Live.end(app,answer.toString().takeIf { it.isNotBlank() && options.live && currentCoroutineContext().isActive }?.let { if(mutable.value.current.private) "" else fr.minot.voice.plainText(if(asks) inquiry(it).text else it).take(400) })
                 if(oral) spoken.tryEmit(Spoken(replyId,null))
                 if(failed) app.scope.launch { engine.release() }
             }
@@ -754,26 +804,65 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val thread=mutable.value.current
         val limit=engine.contextTokens(model)
         val messages=thread.messages.filter { it.id>thread.summarized }
-        if(recall(messages,if(limit>SMALL_WINDOW) limit*3/5 else limit*2/5).complete) return
+        if(recall(messages,if(limit>SMALL_WINDOW) limit*3/5 else limit*2/5).complete) {
+            // Une très longue discussion n’attend pas d’être quittée pour être apprise.
+            afterwards(null,0,8000)
+            return
+        }
         // On résume nettement plus que nécessaire : chaque résumé oblige le modèle à relire la conversation.
-        summarize(thread,recall(messages,limit*3/10).from ?: Long.MAX_VALUE)
+        afterwards(thread,recall(messages,limit*3/10).from ?: Long.MAX_VALUE)
     }
-    private fun summarize(thread:ThreadData, upTo:Long) {
+    /** Travail de fond, quand Groak n’a rien d’autre à faire : résumer [thread], puis apprendre des dernières discussions. */
+    private fun afterwards(thread:ThreadData?, upTo:Long, pause:Long=1500) {
+        if(!app.care.pace.background || mutable.value.loaded==null) return
+        val options=app.settings.options.value
+        // Rien à faire : la place reste libre pour préparer la discussion suivante.
+        if((thread==null || thread.private || !options.summaries || upTo==Long.MAX_VALUE && thread.messages.size<8) && !(options.learn && toLearn().any { learnPrompt(it,emptyList(),500)!=null })) return
+        background?.cancel()
+        background=scope.launch {
+            delay(pause)
+            if(thread!=null) summarize(thread,upTo)
+            learn()
+            if(mutable.value.current.messages.isEmpty() && !mutable.value.busy) { portrait=null; background=null; preload() }
+        }
+    }
+    /** Discussions récentes pas encore apprises. Celle qui est ouverte attend d’être assez longue. */
+    private fun toLearn():List<ThreadData> {
         val s=mutable.value
-        if(thread.private || !app.settings.options.value.summaries || !app.care.pace.background || s.loaded==null || (upTo==Long.MAX_VALUE && thread.messages.size<8)) return
+        val recent=System.currentTimeMillis()-14*86_400_000L
+        return (listOf(s.current).filter { t -> t.messages.count { it.fromUser && it.id>t.learned }>=8 }+s.recent.filter { it.id!=s.current.id && it.updated>recent })
+            .filter { !it.private && it.messages.isNotEmpty() && it.learned<it.messages.last().id }
+    }
+    /** Relit les messages récents de l’utilisateur et complète sa fiche. */
+    private suspend fun learn() {
+        val limit=engine.contextTokens(live)
+        val room=((limit-700)*2).coerceIn(500,if(mutable.value.accelerator==Accelerator.CPU) 1800 else 5000)
+        var done=0
+        for(thread in toLearn()) {
+            if(!app.settings.options.value.learn || !app.care.pace.background || done==3) break
+            val (prompt,last)=learnPrompt(thread,app.facts.facts.value,room) ?: continue
+            if(done++>0) delay(1000)
+            val reply=try { engine.once(LEARN,prompt,140) } catch(e:CancellationException) { throw e } catch(_:Exception) { return }
+            if(!app.settings.options.value.learn) return
+            app.facts.learn(learnedFrom(reply,prompt))
+            val now=mutable.value
+            if(now.current.id==thread.id) edit { it.copy(learned=last) } else now.recent.firstOrNull { it.id==thread.id }?.let { history.save(it.copy(learned=last)) }
+        }
+    }
+    /** Active l’apprentissage et commence par les discussions récentes. */
+    fun startLearning() { app.settings.update { it.copy(learn=true,offered=true) }; if(!mutable.value.busy) afterwards(null,0) }
+    private suspend fun summarize(thread:ThreadData, upTo:Long) {
+        val s=mutable.value
+        if(thread.private || !app.settings.options.value.summaries || (upTo==Long.MAX_VALUE && thread.messages.size<8)) return
         val limit=engine.contextTokens(live)
         val rooms=roomsFor(limit,s.accelerator!=Accelerator.CPU)
         val (prompt,last)=summaryPrompt(thread,upTo,minOf(limit/2,if(s.accelerator==Accelerator.CPU) 2500 else 8000),if(limit>SMALL_WINDOW) 1500 else 500) ?: return
-        background?.cancel()
-        background=scope.launch {
-            delay(1500)
-            val text=try { engine.once(summarySystem(rooms.summaryTokens),prompt,rooms.summaryTokens) } catch(e:CancellationException) { throw e } catch(_:Exception) { return@launch }
-            if(text.length<20) return@launch
-            val latest=mutable.value.let { if(it.current.id==thread.id) it.current else it.recent.firstOrNull { t -> t.id==thread.id } } ?: return@launch
-            val updated=latest.copy(summary=text.take(rooms.summary),summarized=last)
-            if(mutable.value.current.id==thread.id) mutable.update { it.copy(current=updated) }
-            history.save(updated)
-        }
+        val text=try { engine.once(summarySystem(rooms.summaryTokens),prompt,rooms.summaryTokens) } catch(e:CancellationException) { throw e } catch(_:Exception) { return }
+        if(text.length<20) return
+        val latest=mutable.value.let { if(it.current.id==thread.id) it.current else it.recent.firstOrNull { t -> t.id==thread.id } } ?: return
+        val updated=latest.copy(summary=text.take(rooms.summary),summarized=last)
+        if(mutable.value.current.id==thread.id) mutable.update { it.copy(current=updated) }
+        history.save(updated)
     }
 
     override fun onCleared() {
@@ -785,6 +874,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun gateFor(need:String)=when(need) {
         NOTICES -> Gate("Lire tes notifications ?","Active Groak dans la liste d’Android, puis reviens. Elles sont lues seulement quand tu le demandes et ne sont jamais envoyées.\nSi Android parle de « réglages restreints » : Réglages → Applications → Groak → ⋮ → Autoriser les paramètres restreints.","Ouvrir la liste",need=need)
         android.Manifest.permission.READ_CALENDAR -> Gate("Lire ton agenda ?","Groak lit tes rendez-vous sur ton téléphone, seulement quand tu le demandes.","Autoriser",need=need)
+        Whereabouts.NEED -> Gate("Utiliser ta position ?","Groak cherche seulement ta ville, sur ton téléphone et sans l’enregistrer. Le nom de la ville peut ensuite servir à une recherche ou à la météo. À couper dans Réglages → Connecteurs.","Autoriser",need=need)
         android.Manifest.permission.READ_CONTACTS -> Gate("Lire tes contacts ?","Groak y cherche le numéro, sur ton téléphone. Rien n’est envoyé.","Autoriser",need=need)
         else -> Gate("Afficher des notifications ?","Il faut cet accord pour que ton rappel apparaisse.","Autoriser",need=need)
     }

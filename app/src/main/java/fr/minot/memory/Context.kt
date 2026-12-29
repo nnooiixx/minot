@@ -18,14 +18,16 @@ private const val TOOLS = "Tu peux aller sur Internet. Pour chercher, réponds u
 private const val ORAL = " Ta réponse sera lue à voix haute : une à trois phrases courtes, sans liste, tableau, code ni mise en forme."
 
 internal fun systemPrompt(facts: List<Fact>, summary: String, oral: Boolean, day: Date = Date(), factRoom: Int = 1400, summaryRoom: Int = 1600, tools: Boolean = false,
-                          connectors: List<fr.minot.tools.Connector> = emptyList()): String = buildString {
+                          connectors: List<fr.minot.tools.Connector> = emptyList(), asks: Boolean = false, moment: Boolean = false): String = buildString {
     append(CORE)
     if (connectors.isNotEmpty()) append(fr.minot.tools.toolsPrompt(connectors, tools)) else if (tools) append(TOOLS)
+    if (moment) append(fr.minot.tools.MOMENT)
+    if (asks) append(fr.minot.tools.INQUIRY)
     append(DATA)
     if (oral) append(ORAL)
     append("\nDate : ").append(SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRANCE).format(day)).append('.')
     if (facts.isNotEmpty()) {
-        append("\nCe que l’utilisateur t’a demandé de retenir :")
+        append("\nCe que tu sais de l’utilisateur (sers-t’en quand c’est utile, sans le réciter) :")
         var room = factRoom
         facts.asReversed().takeWhile { room -= it.text.length + 3; room > 0 }.asReversed().forEach { append("\n- ").append(it.text) }
     }

@@ -55,7 +55,8 @@ open class MinotApplication : Application() {
     val finder by lazy { Finder(meaning, history, shelf) { care.pace.background } }
     val reminders by lazy { Reminders(this, vault) }
     val performer by lazy { Performer(this, reminders) }
-    val phone by lazy { fr.minot.tools.Phone(this, vault, performer) }
+    val whereabouts by lazy { fr.minot.place.Whereabouts(this) }
+    val phone by lazy { fr.minot.tools.Phone(this, vault, performer, whereabouts) }
     open val connectors by lazy { fr.minot.tools.Connectors(vault, scope) }
     private val upkeep = java.util.concurrent.atomic.AtomicBoolean()
     /** Tâches de fond, lancées une seule fois à l’ouverture de Groak. */

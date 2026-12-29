@@ -67,8 +67,11 @@ internal class Weather(private val get: suspend (HttpUrl) -> String) {
     private class Spot(val name: String, val lat: Double, val lon: Double, val zone: String)
 
     /** Null si la ville est inconnue ou si aucun service ne répond. */
-    suspend fun forecast(place: String, day: Int): Forecast? {
-        val spot = attempt { find(place) } ?: return null
+    suspend fun forecast(place: String, day: Int): Forecast? = cast(attempt { find(place) }, day)
+    /** Ville trouvée par le téléphone : ses coordonnées à elle suffisent, jamais celles de l’utilisateur. */
+    suspend fun forecast(place: fr.minot.place.Place, day: Int): Forecast? = cast(Spot(place.name, place.lat, place.lon, java.util.TimeZone.getDefault().id), day)
+    private suspend fun cast(spot: Spot?, day: Int): Forecast? {
+        if (spot == null) return null
         val cast = attempt { openMeteo(get(open(spot)), spot.name) } ?: attempt { norway(get(met(spot)), spot.name, ZoneId.of(spot.zone)) }
         return cast?.takeIf { it.days.size > day }?.copy(focus = day)
     }
